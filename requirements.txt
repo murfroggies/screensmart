@@ -1,0 +1,27 @@
+# Core
+pandas==3.0.6
+numpy==2.4.6
+pyarrow==26.0.0
+scikit-learn==1.9.1
+joblib==1.6.0
+# Modelling
+lightgbm==4.7.0
+xgboost==3.2.0
+catboost==1.2.10
+optuna==5.0.0
+imbalanced-learn==0.14.2
+shap==0.51.0
+econml==0.17.0
+# Data acquisition and cleaning
+requests==2.34.2
+rapidfuzz==3.14.6
+holidays==0.106
+pytrends==4.9.2
+praw==8.0.3
+vaderSentiment==3.3.2
+# Reporting and dashboard
+matplotlib==3.11.2
+plotly==7.1.0
+streamlit==1.66.0
+# Tests
+pytest==9.1.1

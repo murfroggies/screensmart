@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/*/raw/
+data/*/interim/
+data/*/processed/
+data/*/cache/
+artifacts/
+.pytest_cache/
+.DS_Store
+*.log
+catboost_info/
+*.egg-info/
