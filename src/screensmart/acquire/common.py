@@ -13,6 +13,7 @@ from rapidfuzz import fuzz
 
 from ..utils import log, normalize_title
 
+MAX_FAILURES_IN_A_ROW = 5
 USER_AGENT = "ScreenSmart/0.1 (academic capstone research; {contact})"
 
 
@@ -89,14 +90,21 @@ def run_collector(
 ) -> pd.DataFrame:
     """Fetch every film not yet cached, then flatten the whole cache to `out_csv`."""
     todo = [r for _, r in films.iterrows() if cache.get(r.film_id) is None]
+    cached = len(films) - len(todo)
     if limit:
         todo = todo[:limit]
-    log.info("%s: %d films cached, %d to fetch", name, len(films) - len(todo), len(todo))
+    log.info("%s: %d films cached, %d to fetch", name, cached, len(todo))
+    failures_in_a_row = 0
     for i, row in enumerate(todo, 1):
         try:
             cache.put(row.film_id, fetch(row))
+            failures_in_a_row = 0
         except Exception as e:  # keep going; the film just stays uncached and is retried next run
             log.warning("%s: %s failed: %s", name, row.title, e)
+            failures_in_a_row += 1
+            if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:  # bad key or used-up quota: stop asking
+                log.error("%s: stopping after %d failures in a row; rerun to resume", name, failures_in_a_row)
+                break
         if i % 50 == 0:
             log.info("%s: %d / %d", name, i, len(todo))
 
@@ -107,6 +115,9 @@ def run_collector(
             for r in to_rows(row, value):
                 rows.append({"film_id": row.film_id, "title": row.title, "release_date": row.release_date, **r})
     df = pd.DataFrame(rows)
+    if df.empty:  # e.g. a rejected key: leave any existing file alone
+        log.warning("%s: nothing collected, %s left unchanged", name, out_csv.name)
+        return df
     df.to_csv(out_csv, index=False)
     log.info("%s: wrote %d rows to %s", name, len(df), out_csv.name)
     return df

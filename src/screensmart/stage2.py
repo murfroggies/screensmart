@@ -177,3 +177,29 @@ def run(split: Split, s1: Stage1Result, cols: list[str], n_trials: int = config.
     importance = pd.Series(imp.importances_mean, index=Xte.columns).sort_values(ascending=False)
     return Stage2Result(models, params, best, calibrated, list(Xtr.columns), table, test_cal, test_raw,
                         reliability_table(p_cal, y_test_lab, CLASSES), importance, p_cal)
+
+
+def shap_importance(r2: Stage2Result, s1: Stage1Result, split: Split, n_films: int = 100,
+                    n_background: int = 25) -> pd.DataFrame:
+    """SHAP importance for whichever classifier won, including non-tree models (proposal 3.5.2).
+
+    Model-agnostic permutation SHAP on the calibrated probabilities, computed on 2023 films so
+    that explaining the model never touches the held-out year. Values are mean |change in the
+    probability of that tier|, per tier and averaged over tiers.
+    """
+    import shap
+
+    X1 = s1.transformer.transform(split.val, split.val["distributor_tier"])
+    X = stage2_matrix(X1, s1.predict_point(X1))[r2.columns]
+    columns = list(X.columns)
+
+    def proba(a):
+        return r2.calibrated.predict_proba(pd.DataFrame(a, columns=columns))
+
+    background = X.sample(min(n_background, len(X)), random_state=S).to_numpy()
+    sample = X.sample(min(n_films, len(X)), random_state=S + 1).to_numpy()
+    explainer = shap.explainers.Permutation(proba, shap.maskers.Independent(background), seed=S)
+    values = explainer(sample, max_evals=2 * len(columns) + 1, silent=True).values  # films x features x tiers
+    out = pd.DataFrame(np.abs(values).mean(axis=0), index=columns, columns=[f"shap_{c}" for c in CLASSES])
+    out.insert(0, "shap_mean", out.mean(axis=1))
+    return out.sort_values("shap_mean", ascending=False).rename_axis("feature").reset_index()

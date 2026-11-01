@@ -41,3 +41,26 @@ def run(test: pd.DataFrame, pred_log: np.ndarray, lo: np.ndarray, hi: np.ndarray
             "recommended_wide_%": float(100 * np.mean(g["rec"] == "wide")),
         })
     return pd.DataFrame(rows)
+
+
+def by_genre(test: pd.DataFrame, pred_log: np.ndarray, lo: np.ndarray, hi: np.ndarray, proba: np.ndarray,
+             min_films: int = 10) -> pd.DataFrame:
+    """Forecast and tier results by genre (proposal 3.5.1). A film counts once for each of its
+    genres, so the groups overlap. Genres with fewer than `min_films` test films are left out,
+    because their figures would be mostly noise."""
+    genres = test["genres"].fillna("").astype(str).str.split("|")
+    rec = np.asarray(config.TIERS)[proba.argmax(axis=1)]
+    y = test["log_opening"].to_numpy()
+    tier = test["tier"].to_numpy()
+    rows = []
+    for g in sorted({x for gs in genres for x in gs if x}):
+        m = genres.map(lambda gs, g=g: g in gs).to_numpy()
+        if m.sum() < min_films:
+            continue
+        reg = regression_metrics(y[m], pred_log[m])
+        iv = interval_metrics(y[m], lo[m], hi[m])
+        rows.append({"genre": g, "n": int(m.sum()), "MdAPE_%": reg["MdAPE_%"], "RMSE_log": reg["RMSE_log"],
+                     "within_2x_%": reg["within_2x_%"],
+                     "mean_signed_error_pct": float(100 * (np.exp(np.mean(pred_log[m] - y[m])) - 1)),
+                     "interval_coverage_%": iv["coverage_%"], "tier_accuracy": float(np.mean(rec[m] == tier[m]))})
+    return pd.DataFrame(rows).sort_values("n", ascending=False).reset_index(drop=True)

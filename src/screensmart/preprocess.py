@@ -21,10 +21,14 @@ from .utils import distributor_tier, fuzzy_match, log, tier_from_theaters, write
 
 EVENT_PATTERN = re.compile(
     r"met opera|live in hd|fathom|ghibli fest|anniversary|re-?release|national theatre live|bolshoi|"
-    r"\bencore\b|marathon|double feature|\bconcert\b|tcm big screen|special event|\bremastered\b|\(\d{4} re",
+    r"\bencore\b|marathon|double feature|\bconcert\b|tcm big screen|special event|\bremastered\b|\(\d{4} re|"
+    r"\bufc \d|\bwwe\b|live viewing|live broadcast|filmed live|\bgala\b",
     re.I,
 )
 RUN_DAYS_COMPLETE = 120
+# A partial pull would tie missing data to whichever films happened to be fetched first, so a
+# source is used only once it covers this share of the films in every split.
+MIN_SOURCE_COVERAGE = 0.5
 SOURCES = ["tmdb", "wikipedia", "trends", "youtube", "reddit", "omdb"]
 
 
@@ -51,7 +55,7 @@ def summarise_wikipedia(w: pd.DataFrame) -> pd.DataFrame:
 def summarise_trends(t: pd.DataFrame) -> pd.DataFrame:
     """Weekly interest (week = -8..-1) rescaled by the anchor term -> peak, mean, 4-week slope."""
     t = t.copy()
-    anchor = t.groupby("film_id")["anchor"].transform("mean").replace(0, np.nan)
+    anchor = t.groupby("film_id")["anchor"].transform("mean").clip(lower=1)  # never divide by a near-zero anchor
     t["rel"] = t["interest"] / anchor * 50
     last4 = t[t["week"] >= -4]
 
@@ -98,13 +102,23 @@ SUMMARISERS = {
 }
 
 
+def split_coverage(films: pd.DataFrame, ids) -> dict[str, float]:
+    """Share of films a source covers in each of the train, validation and test periods."""
+    years = films["release_date"].dt.year
+    groups = {"train": years.isin(config.TRAIN_YEARS), "val": years == config.VAL_YEAR, "test": years == config.TEST_YEAR}
+    has = films["film_id"].isin(set(ids))
+    return {k: round(float(has[m].mean()), 3) if m.any() else 0.0 for k, m in groups.items()}
+
+
 def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     reviews, coverage = [], {}
     out = films.set_index("film_id")
+    # Films the collectors work on: below-threshold runs and event screenings never enter the study.
+    eligible = films[(films["peak_theaters"] >= config.MIN_PEAK_THEATERS) & ~films["title"].str.contains(EVENT_PATTERN)]
     for name in SOURCES:
         f = paths.raw / f"{name}.csv"
         if not f.exists():
-            coverage[name] = 0.0
+            coverage[name] = None
             log.info("source %s: not collected", name)
             continue
         src = pd.read_csv(f, low_memory=False)
@@ -117,9 +131,19 @@ def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.
         src = src[src["film_id"].isin(out.index)]
         summary = SUMMARISERS[name](src)
         summary = summary[~summary.index.duplicated()]
+        by_split = split_coverage(eligible, summary.index)
+        coverage[name] = {"study_films": round(float(np.mean(list(by_split.values()))), 3), "by_split": by_split}
+        if min(by_split.values()) < MIN_SOURCE_COVERAGE:
+            coverage[name]["used"] = False
+            log.warning("source %s: %s of study films, below %.0f%% in at least one split, so not used yet",
+                        name, by_split, 100 * MIN_SOURCE_COVERAGE)
+            continue
+        coverage[name]["used"] = True
         out = out.join(summary, how="left")
-        coverage[name] = round(len(summary) / len(out), 3)
-        log.info("source %s: %.0f%% of films", name, 100 * coverage[name])
+        log.info("source %s: %s of study films", name, by_split)
+        if name == "tmdb" and "match_score" in src:
+            low = src[(src["match_score"] < 90)][["title", "film_id", "match_score"]].assign(source=name)
+            reviews.append(low.assign(year=pd.to_datetime(src["release_date"]).dt.year))
     review_df = pd.concat(reviews) if reviews else pd.DataFrame(columns=["title", "year", "film_id", "match_score", "source"])
     return out.reset_index(), review_df, coverage
 

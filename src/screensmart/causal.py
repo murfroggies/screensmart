@@ -33,7 +33,7 @@ from sklearn.preprocessing import StandardScaler
 
 from . import config
 from .features import FeatureTransformer, feature_set
-from .utils import log
+from .utils import log, tier_from_theaters
 
 S = config.SEED
 CONFOUNDER_SET = "all"
@@ -140,6 +140,61 @@ def causal_forest(X: pd.DataFrame, t: np.ndarray, y: np.ndarray):
     return cf, cate, lo, hi, (float(cf.ate(X)), float(ate_lo), float(ate_hi))
 
 
+def _design(d: pd.DataFrame) -> pd.DataFrame:
+    """Confounders: every pre-release feature plus year indicators."""
+    cols = [c for c in feature_set(CONFOUNDER_SET) if c not in EXCLUDE]
+    tf = FeatureTransformer(cols).fit(d, d["distributor_tier"])
+    X = tf.transform(d, d["distributor_tier"])
+    for y_ in sorted(d["year"].unique())[1:]:
+        X[f"year_{y_}"] = (d["year"] == y_).astype(float).to_numpy()
+    return X
+
+
+def definition_samples(table: pd.DataFrame) -> dict[str, tuple[pd.DataFrame, np.ndarray]]:
+    """The same wide-vs-standard question under three definitions of the treatment.
+
+    Peak theaters are partly a result of the opening: a film that does well gets more
+    screens, so peak-based tiers can credit the release width with the film's own success.
+    Theaters on opening weekend are fixed before any ticket is sold, so they are the
+    cleaner measure of the decision. Comparing the definitions shows how much this matters.
+    """
+    d = table
+    if "run_complete" in d:
+        d = d[d["run_complete"].astype(bool)]
+    opening = d["opening_theaters"].map(tier_from_theaters)
+    out = {}
+    peak = d[d["tier"].isin(["standard", "wide"])].reset_index(drop=True)
+    out["Peak theaters (main analysis)"] = (peak, (peak["tier"] == "wide").astype(int).to_numpy())
+    at_open = d[opening.isin(["standard", "wide"])].reset_index(drop=True)
+    out["Opening-weekend theaters"] = (at_open, (at_open["opening_theaters"] >= config.TIER_WIDE_MIN).astype(int).to_numpy())
+    stable = d[d["tier"].isin(["standard", "wide"]) & (d["tier"] == opening)].reset_index(drop=True)
+    out["Peak, excluding films that changed tier after opening"] = (stable, (stable["tier"] == "wide").astype(int).to_numpy())
+    return out
+
+
+def definition_check(table: pd.DataFrame, truth: pd.DataFrame | None = None) -> list[dict]:
+    rows = []
+    for name, (d, t) in definition_samples(table).items():
+        X, y = _design(d), d["log_total"].to_numpy()
+        e = crossfit_propensity(X, t)
+        keep = (e > 0.05) & (e < 0.95)
+        dr = aipw(X[keep].reset_index(drop=True), t[keep], y[keep], e[keep])
+        *_, (cf_ate, cf_lo, cf_hi) = causal_forest(X, t, y)
+        row = {"definition": name, "n": int(len(d)), "n_wide": int(t.sum()), "n_standard": int((1 - t).sum()),
+               "naive_pct": pct(y[t == 1].mean() - y[t == 0].mean()),
+               "aipw_ate_pct": pct(dr["ATE"]), "aipw_ci_pct": [pct(dr["ATE"] - 1.96 * dr["ATE_se"]),
+                                                               pct(dr["ATE"] + 1.96 * dr["ATE_se"])],
+               "aipw_overlap_films": int(keep.sum()),
+               "forest_ate_pct": pct(cf_ate), "forest_ci_pct": [pct(cf_lo), pct(cf_hi)]}
+        if truth is not None:
+            true = d[["film_id"]].merge(truth[["film_id", "true_effect_wide_log"]], on="film_id", how="left")
+            row["true_ate_pct"] = pct(float(true["true_effect_wide_log"].mean()))
+        rows.append(row)
+        log.info("causal check [%s]: forest %+.0f%%, AIPW %+.0f%% (n=%d)", name, row["forest_ate_pct"],
+                 row["aipw_ate_pct"], row["n"])
+    return rows
+
+
 def run(table: pd.DataFrame, truth: pd.DataFrame | None = None, recommendations: pd.DataFrame | None = None,
         n_placebo: int = 200) -> dict:
     d = table[table["tier"].isin(["standard", "wide"])]
@@ -148,11 +203,7 @@ def run(table: pd.DataFrame, truth: pd.DataFrame | None = None, recommendations:
         d = d[d["run_complete"].astype(bool)]
     d = d.reset_index(drop=True)
     t = (d["tier"] == "wide").astype(int).to_numpy()
-    cols = [c for c in feature_set(CONFOUNDER_SET) if c not in EXCLUDE]
-    tf = FeatureTransformer(cols).fit(d, d["distributor_tier"])
-    X = tf.transform(d, d["distributor_tier"])
-    for y_ in sorted(d["year"].unique())[1:]:
-        X[f"year_{y_}"] = (d["year"] == y_).astype(float).to_numpy()
+    X = _design(d)
     y = d["log_total"].to_numpy()
     log.info("causal: %d films (%d wide, %d standard), %d confounders", len(d), t.sum(), (1 - t).sum(), X.shape[1])
 
@@ -251,6 +302,7 @@ def run(table: pd.DataFrame, truth: pd.DataFrame | None = None, recommendations:
                                "true_ATE_pct": pct(np.nanmean(true)), "true_ATT_pct": pct(np.nanmean(true[t == 1])),
                                "cate_corr_with_truth": float(pd.Series(cate).corr(pd.Series(true)))}
 
+    out["treatment_definition_check"] = definition_check(table, truth)
     out["case_studies"] = case_studies(d, recommendations)
     out["_films"] = d[["film_id", "title", "year", "tier", "distributor_tier", "propensity", "cate", "cate_lo",
                        "cate_hi"]]

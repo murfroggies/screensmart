@@ -8,7 +8,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from . import causal, config, dataset, experiments, fairness, figures, preprocess, stage1, stage2
+from . import causal, config, data_dictionary, dataset, eda, experiments, fairness, figures, preprocess, stage1, stage2
 from .config import Paths
 from .features import feature_set
 from .stage2 import CLASSES, confidence_label, stage2_matrix
@@ -21,9 +21,13 @@ def build(paths: Paths) -> None:
     films = preprocess.build(paths)
     dataset.make_table(paths)
     study = films[films["release_date"].dt.year.isin(config.STUDY_YEARS)]
-    figures.peak_theaters(study, paths.figures / "peak_theaters.png", paths.is_demo)
+    # Tier boundaries get checked against this chart, so it leaves out the held-out year.
+    seen = study[study["release_date"].dt.year != config.TEST_YEAR]
+    figures.peak_theaters(seen, paths.figures / "peak_theaters.png", paths.is_demo)
     tiers = study.groupby([study["release_date"].dt.year, "tier"]).size().unstack(fill_value=0)
     tiers.to_csv(paths.reports / "tier_counts_by_year.csv")
+    eda.run(paths)
+    data_dictionary.build(paths)
 
 
 def _test_predictions(split, r1, r2) -> pd.DataFrame:
@@ -136,6 +140,16 @@ def analyze(paths: Paths, n_trials: int = config.OPTUNA_TRIALS, skip=()) -> None
         f = fairness.run(split.test, point, lo, hi, proba)
         f.to_csv(rep / "fairness.csv", index=False)
         figures.fairness(f, paths.figures / "fairness.png", paths.is_demo)
+        g = fairness.by_genre(split.test, point, lo, hi, proba)
+        g.to_csv(rep / "genre_breakdown.csv", index=False)
+        figures.genre_breakdown(g, paths.figures / "genre_breakdown.png", paths.is_demo)
+
+    if "shap" not in skip:
+        sh = stage2.shap_importance(r2, r1, split)
+        sh.to_csv(rep / "stage2_shap.csv", index=False)
+        figures.importance(sh.set_index("feature")["shap_mean"], paths.figures / "stage2_shap.png", paths.is_demo,
+                           f"What drives the tier ({r2.best}, SHAP on 2023 films)",
+                           "Mean |change in tier probability|, averaged over tiers")
 
     from .model_card import write_model_card
     write_model_card(paths)

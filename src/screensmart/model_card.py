@@ -74,11 +74,29 @@ def write_model_card(paths: Paths) -> str:
                          f"{r['mean_signed_error_pct']:+.1f}% | {r['interval_coverage_%']:.1f}% | "
                          f"{r['tier_accuracy']:.3f} | {r['under_recommended_%']:.1f}% |")
         lines.append("")
+    genre = rep / "genre_breakdown.csv"
+    if genre.exists():
+        g = pd.read_csv(genre)
+        if len(g):
+            lines += ["## Results by genre (2024)", "A film counts once per genre; genres under 10 test films are left out.", "",
+                      "| Genre | n | Median APE | Range coverage | Tier accuracy |", "|---|---|---|---|---|"]
+            lines += [f"| {r['genre']} | {r['n']} | {r['MdAPE_%']:.1f}% | {r['interval_coverage_%']:.1f}% | {r['tier_accuracy']:.3f} |"
+                      for r in g.to_dict("records")]
+            lines.append("")
+    causal_file = rep / "causal.json"
+    if causal_file.exists():
+        chk = read_json(causal_file).get("treatment_definition_check")
+        if chk:
+            lines += ["## Causal estimate under different definitions of 'wide'",
+                      "| Treatment defined by | Films | Causal forest ATE | AIPW ATE (overlap) |", "|---|---|---|---|"]
+            lines += [f"| {r['definition']} | {r['n']} | {r['forest_ate_pct']:+.0f}% | {r['aipw_ate_pct']:+.0f}% |" for r in chk]
+            lines.append("")
     lines += [
         "## Data",
         f"US theatrical releases {min(config.STUDY_YEARS)}-{max(config.STUDY_YEARS)} (earlier films used only as "
         "history for star power and franchise features). Source coverage: "
-        + ", ".join(f"{k} {100 * v:.0f}%" for k, v in ex["source_coverage"].items()) + ".",
+        + ", ".join(f"{k} {100 * v['study_films']:.0f}%{'' if v['used'] else ' (not used yet)'}" if v else f"{k} not collected"
+                    for k, v in ex["source_coverage"].items()) + ".",
         "",
         "Exclusions, in order:",
         *[f"- {e['step']}: " + (f"removed {e['removed']}, " if "removed" in e else "")

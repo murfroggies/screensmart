@@ -52,8 +52,13 @@ MISSING_GROUPS = {
 
 def feature_set(name: str) -> list[str]:
     """'facts' = film facts only; 'all' = facts + public-preference signals;
-    'facts+<family>' = facts plus one signal family (for the per-family ablation)."""
+    'facts+<family>' = facts plus one signal family (for the per-family ablation);
+    'facts+critic' and 'all+critic' add critic scores (the early-reception comparison)."""
     critic = CRITIC_FEATURES if config.USE_CRITIC_SCORES else []
+    if name == "facts+critic":  # the early-reception comparison, whatever the default
+        return FACT_FEATURES + CRITIC_FEATURES
+    if name == "all+critic":
+        return FACT_FEATURES + SIGNAL_FEATURES + CRITIC_FEATURES
     if name == "facts":
         return FACT_FEATURES + critic
     if name == "all":
@@ -226,7 +231,11 @@ def build_features(films: pd.DataFrame, history: pd.DataFrame, schedule: pd.Data
 
     X = X.join(competition(f, schedule if schedule is not None else history))
 
-    X["trends_peak"], X["trends_mean"], X["trends_slope"] = f["trends_peak"], f["trends_mean"], f["trends_slope"]
+    # A big film can dwarf the anchor term and give huge ratios, so the search features are log-scaled.
+    X["trends_peak"] = np.log1p(pd.to_numeric(f["trends_peak"], errors="coerce"))
+    X["trends_mean"] = np.log1p(pd.to_numeric(f["trends_mean"], errors="coerce"))
+    slope = pd.to_numeric(f["trends_slope"], errors="coerce")
+    X["trends_slope"] = np.sign(slope) * np.log1p(slope.abs())
     for c in ["yt_views", "yt_likes", "yt_comments", "reddit_posts", "reddit_comments", "wiki_views_28d", "wiki_views_7d"]:
         X[f"log_{c}"] = np.log1p(pd.to_numeric(f[c], errors="coerce"))
     X["yt_like_ratio"] = (pd.to_numeric(f["yt_likes"], errors="coerce") + 1) / (pd.to_numeric(f["yt_views"], errors="coerce") + 100)

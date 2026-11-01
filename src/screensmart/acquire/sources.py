@@ -7,7 +7,9 @@ measured after opening leaks into the forecast.
 """
 from __future__ import annotations
 
+import html
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -15,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from ..config import Paths
-from ..utils import log
+from ..utils import log, normalize_title
 from .common import Cache, Http, best_title_match, run_collector
 
 PRE_DAYS = 56  # eight weeks before release
@@ -72,50 +74,95 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
 
 
 # --------------------------------------------------------------------------- TMDb
+TMDB_BASE = "https://api.themoviedb.org/3"
+
+
+def tmdb_client(key: str) -> tuple[Http, dict]:
+    """TMDb hands out a short v3 key and a long v4 read token; accept either."""
+    if key.startswith("eyJ"):
+        return Http(min_interval=0.05, headers={"Authorization": f"Bearer {key}"}), {}
+    return Http(min_interval=0.05), {"api_key": key}
+
+
+def tmdb_lookup(title: str, year: int, http: Http, auth: dict) -> dict:
+    """Best TMDb match for a film, flattened to the raw columns. {} if there is no good match."""
+    r = http.get(f"{TMDB_BASE}/search/movie", {**auth, "query": title, "year": year, "region": "US"})
+    if r.status_code in (401, 403):
+        raise RuntimeError(f"TMDb rejected the key (HTTP {r.status_code})")
+    if not r.ok:  # raise so the film is retried, not cached as "no match"
+        raise RuntimeError(f"TMDb search HTTP {r.status_code}")
+    results = r.json().get("results", [])
+    if not results:
+        r = http.get(f"{TMDB_BASE}/search/movie", {**auth, "query": title})
+        if not r.ok:
+            raise RuntimeError(f"TMDb search HTTP {r.status_code}")
+        results = r.json().get("results", [])
+    best, score = best_title_match(title, year, results, "title", "release_date")
+    if not best or score < 80:
+        return {}
+    r = http.get(f"{TMDB_BASE}/movie/{best['id']}", {**auth, "append_to_response": "credits,release_dates"})
+    if not r.ok:
+        raise RuntimeError(f"TMDb details HTTP {r.status_code}")
+    d = r.json()
+    cert = ""
+    for c in d.get("release_dates", {}).get("results", []):
+        if c.get("iso_3166_1") == "US":
+            certs = [x.get("certification") for x in c.get("release_dates", []) if x.get("certification")]
+            cert = certs[0] if certs else ""
+    crew = d.get("credits", {}).get("crew", [])
+    return {
+        "tmdb_id": d.get("id"),
+        "match_score": score,
+        "genres": "|".join(g["name"] for g in d.get("genres", [])),
+        "runtime": d.get("runtime"),
+        "budget": d.get("budget") or None,
+        "original_language": d.get("original_language"),
+        "certification": cert,
+        "cast": "|".join(c["name"] for c in d.get("credits", {}).get("cast", [])[:3]),
+        "director": "|".join(c["name"] for c in crew if c.get("job") == "Director"),
+        "collection": (d.get("belongs_to_collection") or {}).get("name", ""),
+    }
+
+
 def collect_tmdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
     key = os.environ.get("TMDB_API_KEY")
     if not key:
         log.warning("tmdb: TMDB_API_KEY not set, skipping (metadata will be imputed)")
         return None
-    http = Http(min_interval=0.05)
-    base = "https://api.themoviedb.org/3"
+    http, auth = tmdb_client(key)
 
     def fetch(row):
-        year = pd.Timestamp(row.release_date).year
-        r = http.get(f"{base}/search/movie", {"api_key": key, "query": row.title, "year": year, "region": "US"})
-        results = r.json().get("results", []) if r.ok else []
-        if not results:
-            r = http.get(f"{base}/search/movie", {"api_key": key, "query": row.title})
-            results = r.json().get("results", []) if r.ok else []
-        best, score = best_title_match(row.title, year, results, "title", "release_date")
-        if not best or score < 80:
-            return {}
-        d = http.get(f"{base}/movie/{best['id']}",
-                     {"api_key": key, "append_to_response": "credits,release_dates"}).json()
-        cert = ""
-        for c in d.get("release_dates", {}).get("results", []):
-            if c.get("iso_3166_1") == "US":
-                certs = [x.get("certification") for x in c.get("release_dates", []) if x.get("certification")]
-                cert = certs[0] if certs else ""
-        crew = d.get("credits", {}).get("crew", [])
-        return {
-            "tmdb_id": d.get("id"),
-            "match_score": score,
-            "genres": "|".join(g["name"] for g in d.get("genres", [])),
-            "runtime": d.get("runtime"),
-            "budget": d.get("budget") or None,
-            "original_language": d.get("original_language"),
-            "certification": cert,
-            "cast": "|".join(c["name"] for c in d.get("credits", {}).get("cast", [])[:3]),
-            "director": "|".join(c["name"] for c in crew if c.get("job") == "Director"),
-            "collection": (d.get("belongs_to_collection") or {}).get("name", ""),
-        }
+        return tmdb_lookup(row.title, pd.Timestamp(row.release_date).year, http, auth)
 
     return run_collector(films, Cache(paths.cache, "tmdb"), fetch, lambda row, v: [v],
                          paths.raw / "tmdb.csv", "tmdb", limit)
 
 
 # --------------------------------------------------------------------------- YouTube
+NOT_A_TRAILER = re.compile(r"\b(reaction|review|explained|breakdown|fan made|fanmade|concept|parody|recap|ending|honest)\b")
+
+
+def pick_trailer(title: str, items: list[dict]) -> dict | None:
+    """The first search result that is a trailer for this film: every word of the film's title
+    must appear in the video title, which also has to say 'trailer'. YouTube titles carry extra
+    words ('21 Bridges (2019 Movie) Official Trailer'), so whole-string similarity rejects good
+    matches, while 'every word present' still rejects unrelated videos."""
+    def clean(text: str) -> str:  # straight and curly apostrophes must compare equal
+        return normalize_title(html.unescape(text).replace("\u2019", "").replace("'", ""))
+
+    wanted = set(clean(title).split())
+    fallback = None
+    for item in items:
+        video = clean(item["title"])
+        words = set(video.split())
+        if not wanted or not wanted <= words or "trailer" not in words or NOT_A_TRAILER.search(video):
+            continue
+        if "official trailer" in video:
+            return item
+        fallback = fallback or item
+    return fallback
+
+
 def collect_youtube(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
     """Official trailer stats. Note: search costs 100 quota units, so the free 10,000/day
     quota covers about 95 films per day; the cache lets the run resume tomorrow.
@@ -134,18 +181,19 @@ def collect_youtube(films: pd.DataFrame, paths: Paths, limit: int | None = None)
             "key": key, "part": "snippet", "type": "video", "maxResults": 5,
             "q": f"{row.title} official trailer",
             "publishedAfter": f"{start:%Y-%m-%dT00:00:00Z}", "publishedBefore": f"{end:%Y-%m-%dT23:59:59Z}",
-        })
-        if r.status_code == 403:
-            raise RuntimeError("quota exhausted; rerun tomorrow")
-        items = r.json().get("items", []) if r.ok else []
-        cands = [{"title": i["snippet"]["title"].lower().replace("official trailer", ""), "year": None,
-                  "id": i["id"]["videoId"], "published": i["snippet"]["publishedAt"]} for i in items]
-        best, score = best_title_match(row.title, pd.Timestamp(row.release_date).year, cands, "title", "year")
-        if not best or score < 50:
+        }, retries=1)
+        if not r.ok:  # usually the daily quota: raise so the film is retried, not cached as "no trailer"
+            raise RuntimeError(f"search HTTP {r.status_code}; quota resets at midnight Pacific time")
+        items = [{"title": i["snippet"]["title"], "id": i["id"]["videoId"], "published": i["snippet"]["publishedAt"]}
+                 for i in r.json().get("items", [])]
+        best = pick_trailer(row.title, items)
+        if not best:
             return {}
-        s = http.get(f"{base}/videos", {"key": key, "part": "statistics", "id": best["id"]}).json()
-        st = (s.get("items") or [{}])[0].get("statistics", {})
-        return {"video_id": best["id"], "published_at": best["published"],
+        v = http.get(f"{base}/videos", {"key": key, "part": "statistics", "id": best["id"]})
+        if not v.ok:
+            raise RuntimeError(f"videos HTTP {v.status_code}")
+        st = (v.json().get("items") or [{}])[0].get("statistics", {})
+        return {"video_id": best["id"], "video_title": html.unescape(best["title"]), "published_at": best["published"],
                 "views": st.get("viewCount"), "likes": st.get("likeCount"), "comments": st.get("commentCount")}
 
     return run_collector(films, Cache(paths.cache, "youtube"), fetch, lambda row, v: [v],
@@ -184,32 +232,52 @@ def collect_reddit(films: pd.DataFrame, paths: Paths, limit: int | None = None) 
 
 
 # --------------------------------------------------------------------------- Google Trends
+TRENDS_ANCHOR = "movie tickets"
+TRENDS_PAUSE_SECONDS = 6
+TRENDS_BLOCK_WAITS = (60, 180)  # seconds to wait after Google blocks a request, before giving up on it
+
+
+def weekly_interest(df: pd.DataFrame, keyword: str, anchor: str, release_date) -> dict:
+    """Daily Trends rows -> {week: [film interest, anchor interest]}, where week -1 is the
+    seven days just before release, -2 the seven before that, and so on down to -8."""
+    rd = pd.Timestamp(release_date)
+    d = df[df.index < rd]  # nothing from release day onwards may reach the forecast
+    weeks = ((d.index - rd).days // 7).astype(int)
+    means = d[[keyword, anchor]].astype(float).groupby(weeks).mean()
+    return {int(w): [float(row[keyword]), float(row[anchor])] for w, row in means.iterrows()}
+
+
 def collect_trends(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
     """Weekly US search interest over the eight weeks before release.
 
     Each film is queried together with a fixed anchor term so that values are on a
     comparable scale across films (Google rescales every request to 0-100).
     pytrends is unofficial and rate-limited: expect pauses, and rerun to resume.
+    Common-word titles ('Together') also pick up unrelated searches, a known limitation.
     """
     try:
+        from pytrends.exceptions import TooManyRequestsError
         from pytrends.request import TrendReq
     except ImportError:
         log.warning("trends: pytrends not installed, skipping")
         return None
-    anchor = "movie tickets"
     py = TrendReq(hl="en-US", tz=300)
 
     def fetch(row):
         start, end = _window(row.release_date)
         kw = f"{row.title} movie"[:100]
-        py.build_payload([kw, anchor], timeframe=f"{start:%Y-%m-%d} {end:%Y-%m-%d}", geo="US")
-        df = py.interest_over_time()
-        time.sleep(3)
-        if df.empty:
-            return {"weeks": {}}
-        weekly = df[[kw, anchor]].resample("W").mean()
-        rd = pd.Timestamp(row.release_date)
-        return {"weeks": {int((ts - rd).days // 7): [float(a), float(b)] for ts, (a, b) in weekly.iterrows()}}
+        for wait in (*TRENDS_BLOCK_WAITS, None):
+            try:
+                py.build_payload([kw, TRENDS_ANCHOR], timeframe=f"{start:%Y-%m-%d} {end:%Y-%m-%d}", geo="US")
+                df = py.interest_over_time()
+                break
+            except TooManyRequestsError:
+                if wait is None:
+                    raise
+                log.info("trends: blocked by Google, waiting %ds", wait)
+                time.sleep(wait)
+        time.sleep(TRENDS_PAUSE_SECONDS)
+        return {"weeks": weekly_interest(df, kw, TRENDS_ANCHOR, row.release_date) if not df.empty else {}}
 
     def to_rows(row, v):
         return [{"week": int(w), "interest": vals[0], "anchor": vals[1]} for w, vals in v.get("weeks", {}).items()]
@@ -227,10 +295,12 @@ def collect_omdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) ->
     http = Http(min_interval=0.1)
 
     def fetch(row):
-        d = http.get("https://www.omdbapi.com/", {"apikey": key, "t": row.title,
-                                                  "y": pd.Timestamp(row.release_date).year}).json()
+        r = http.get("https://www.omdbapi.com/", {"apikey": key, "t": row.title, "y": pd.Timestamp(row.release_date).year})
+        d = r.json()
         if d.get("Response") != "True":
-            return {}
+            if "not found" in str(d.get("Error", "")).lower():
+                return {}
+            raise RuntimeError(f"OMDb HTTP {r.status_code}: {d.get('Error')}")  # bad key or daily limit
         rt = next((r["Value"] for r in d.get("Ratings", []) if r["Source"] == "Rotten Tomatoes"), None)
         meta = d.get("Metascore")
         return {"rt_score": float(rt.rstrip("%")) if rt else None,

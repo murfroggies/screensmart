@@ -1,6 +1,7 @@
 """Inference for one film, shared by the dashboard: forecast range, tier, confidence, drivers."""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 import numpy as np
@@ -8,6 +9,7 @@ import pandas as pd
 
 from . import config
 from .acquire.common import Http, best_title_match
+from .acquire.sources import tmdb_client, tmdb_lookup
 from .config import Paths
 from .explain import contributions, friendly
 from .features import build_features
@@ -151,8 +153,16 @@ def fetch_wikipedia(title: str, release_date) -> dict | None:
             "wiki_views_7d": float(s["wiki_views_7d"]), "wiki_growth": float(s["wiki_growth"])}
 
 
+def fetch_tmdb(title: str, release_date) -> dict | None:
+    """Film metadata for the dashboard. Returns None when no TMDB_API_KEY is set, {} on no match."""
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        return None
+    http, auth = tmdb_client(key)
+    return tmdb_lookup(title, pd.Timestamp(release_date).year, http, auth)
+
+
 def fetch_youtube(url_or_id: str, release_date=None) -> dict | None:
-    import os
     import re
     key = os.environ.get("YOUTUBE_API_KEY")
     if not key:

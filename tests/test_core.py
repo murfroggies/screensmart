@@ -130,3 +130,154 @@ def test_rosenbaum_monotone_in_gamma():
 
 def test_config_split_is_ordered():
     assert max(config.TRAIN_YEARS) < config.VAL_YEAR < config.TEST_YEAR
+
+
+def test_every_model_column_is_in_the_data_dictionary():
+    from screensmart.data_dictionary import DEFINITIONS, model_columns
+    assert [c for c in model_columns() if c not in DEFINITIONS] == []
+
+
+def test_critic_feature_sets_add_only_critic_scores():
+    from screensmart.features import CRITIC_FEATURES, feature_set
+    assert set(feature_set("all+critic")) - set(feature_set("all")) == set(CRITIC_FEATURES) or config.USE_CRITIC_SCORES
+    assert set(CRITIC_FEATURES) <= set(feature_set("facts+critic"))
+
+
+def test_treatment_definitions_use_opening_theaters_and_drop_unfinished_runs():
+    from screensmart.causal import definition_samples
+    t = pd.DataFrame({
+        "film_id": list("abcde"), "tier": ["wide", "wide", "standard", "standard", "wide"],
+        "opening_theaters": [3000, 1000, 1000, 10, 3000], "run_complete": [True, True, True, True, False],
+    })
+    s = definition_samples(t)
+    d, treat = s["Opening-weekend theaters"]
+    assert list(d["film_id"]) == ["a", "b", "c"] and list(treat) == [1, 0, 0]  # d opened limited, e is unfinished
+    d, treat = s["Peak, excluding films that changed tier after opening"]
+    assert list(d["film_id"]) == ["a", "c"] and list(treat) == [1, 0]
+    assert len(s["Peak theaters (main analysis)"][0]) == 4
+
+
+def test_genre_breakdown_counts_each_genre_and_drops_small_groups():
+    from screensmart.fairness import by_genre
+    n = 12
+    test = pd.DataFrame({"genres": ["Action|Drama"] * n + ["Horror"], "log_opening": 15.0, "tier": "wide"})
+    y = np.full(n + 1, 15.0)
+    proba = np.tile([0.0, 0.0, 1.0], (n + 1, 1))
+    g = by_genre(test, y, y - 1, y + 1, proba)
+    assert set(g["genre"]) == {"Action", "Drama"} and g["n"].tolist() == [n, n]
+    assert g["tier_accuracy"].tolist() == [1.0, 1.0] and g["interval_coverage_%"].tolist() == [100.0, 100.0]
+
+
+class _FakeResponse:
+    def __init__(self, payload, status=200):
+        self.payload, self.status_code, self.ok = payload, status, status < 400
+
+    def json(self):
+        return self.payload
+
+
+class _FakeTmdb:
+    def get(self, url, params=None):
+        if url.endswith("/search/movie"):
+            return _FakeResponse({"results": [{"id": 1, "title": "Other Film", "release_date": "2024-03-01"},
+                                              {"id": 2, "title": "Dune: Part Two", "release_date": "2024-02-27"}]})
+        assert url.endswith("/movie/2")
+        return _FakeResponse({
+            "id": 2, "genres": [{"name": "Science Fiction"}, {"name": "Adventure"}], "runtime": 167, "budget": 190000000,
+            "original_language": "en", "belongs_to_collection": {"name": "Dune Collection"},
+            "credits": {"cast": [{"name": n} for n in "ABCD"],
+                        "crew": [{"name": "Denis", "job": "Director"}, {"name": "X", "job": "Writer"}]},
+            "release_dates": {"results": [{"iso_3166_1": "GB", "release_dates": [{"certification": "12A"}]},
+                                          {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13"}]}]},
+        })
+
+
+def test_tmdb_lookup_flattens_the_best_match():
+    from screensmart.acquire.sources import tmdb_lookup
+    r = tmdb_lookup("Dune: Part Two", 2024, _FakeTmdb(), {})
+    assert r["tmdb_id"] == 2 and r["genres"] == "Science Fiction|Adventure" and r["certification"] == "PG-13"
+    assert r["cast"] == "A|B|C" and r["director"] == "Denis" and r["collection"] == "Dune Collection"
+
+
+def test_tmdb_client_accepts_either_kind_of_key():
+    from screensmart.acquire.sources import tmdb_client
+    assert tmdb_client("abc123")[1] == {"api_key": "abc123"}
+    http, auth = tmdb_client("eyJhbGciOi.token")
+    assert auth == {} and http.session.headers["Authorization"].startswith("Bearer ")
+
+
+def test_collector_stops_on_repeated_failure_and_keeps_existing_file(tmp_path):
+    from screensmart.acquire.common import Cache, run_collector
+    out = tmp_path / "x.csv"
+    out.write_text("keep me")
+    films = pd.DataFrame({"film_id": [f"f{i}" for i in range(20)], "title": "t", "release_date": "2024-01-01"})
+    calls = []
+
+    def fetch(row):
+        calls.append(row.film_id)
+        raise RuntimeError("bad key")
+
+    run_collector(films, Cache(tmp_path, "src"), fetch, lambda r, v: [v], out, "src")
+    assert len(calls) == 5 and out.read_text() == "keep me"
+
+
+def test_repair_title_fixes_broken_escapes_only():
+    from screensmart.utils import repair_title
+    assert repair_title("Poku00e9mon Detective Pikachu") == "Pokémon Detective Pikachu"
+    assert repair_title("Los Domirriqueu00f1os 2") == "Los Domirriqueños 2"
+    assert repair_title("Aquaman") == "Aquaman" and repair_title("Uncut Gems") == "Uncut Gems"
+
+
+@pytest.mark.parametrize("title,is_event", [
+    ("UFC 273: Volkanovski vs the Korean Zombie", True), ("Coldplay: Music of the Spheres: Live Broadcast from Buenos Aires", True),
+    ("Puffs: Filmed Live Off Broadway", True), ("Dune: Part Two", False), ("The Opera House", False), ("Gladiator II", False),
+])
+def test_event_title_screen(title, is_event):
+    from screensmart.preprocess import EVENT_PATTERN
+    assert bool(EVENT_PATTERN.search(title)) is is_event
+
+
+def test_pick_trailer_accepts_long_titles_and_rejects_others():
+    from screensmart.acquire.sources import pick_trailer
+    v = lambda t: {"title": t, "id": t}
+    assert pick_trailer("21 Bridges", [v("21 Bridges (2019 Movie) Official Trailer – Chadwick Boseman")])["id"].startswith("21")
+    assert pick_trailer("The Upside", [v("THE UPSIDE - Official Trailer [HD]")]) is not None
+    assert pick_trailer("War", [v("Star Wars Official Trailer"), v("War Trailer Reaction")]) is None
+    assert pick_trailer("UFC 273", [v("UFC 273 Previo")]) is None
+    assert pick_trailer("Five Nights at Freddy's", [v("Five Nights At Freddy\u2019s | Official Trailer")]) is not None
+    picked = pick_trailer("Barbie", [v("Barbie Teaser Trailer"), v("Barbie | Official Trailer"), v("Barbie Trailer Reaction")])
+    assert picked["title"] == "Barbie | Official Trailer"
+    assert pick_trailer("Barbie", [v("Barbie&#39;s Teaser Trailer"), v("Barbie Teaser Trailer")])["title"] == "Barbie Teaser Trailer"
+
+
+def test_tmdb_failure_raises_instead_of_caching_no_match():
+    from screensmart.acquire.sources import tmdb_lookup
+
+    class Down:
+        def get(self, url, params=None):
+            return _FakeResponse({}, status=503)
+
+    with pytest.raises(RuntimeError):
+        tmdb_lookup("Any Film", 2024, Down(), {})
+
+
+def test_weekly_interest_labels_weeks_and_ignores_release_day_onwards():
+    from screensmart.acquire.sources import weekly_interest
+    rd = pd.Timestamp("2024-03-01")
+    days = pd.date_range(rd - pd.Timedelta(days=14), rd + pd.Timedelta(days=2))
+    df = pd.DataFrame({"film movie": [10.0] * 7 + [20.0] * 7 + [999.0] * 3, "movie tickets": 50.0}, index=days)
+    assert weekly_interest(df, "film movie", "movie tickets", rd) == {-2: [10.0, 50.0], -1: [20.0, 50.0]}
+
+
+def test_trends_summary_survives_a_near_zero_anchor():
+    from screensmart.preprocess import summarise_trends
+    t = pd.DataFrame({"film_id": "a", "week": [-2, -1], "interest": [100.0, 100.0], "anchor": [0.0, 0.0]})
+    out = summarise_trends(t)
+    assert out.loc["a", "trends_peak"] == 5000  # 100 / anchor floor of 1 * 50, finite
+
+
+def test_split_coverage_exposes_a_source_missing_from_one_period():
+    from screensmart.preprocess import MIN_SOURCE_COVERAGE, split_coverage
+    films = pd.DataFrame({"film_id": ["a", "b", "c"], "release_date": pd.to_datetime(["2019-01-04", "2023-01-06", "2024-01-05"])})
+    cov = split_coverage(films, ["a", "b"])
+    assert cov == {"train": 1.0, "val": 1.0, "test": 0.0} and min(cov.values()) < MIN_SOURCE_COVERAGE

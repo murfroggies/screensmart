@@ -5,7 +5,8 @@ alone? The same model families are tuned with the same budget on each feature se
 
   facts, facts+trends, facts+youtube, facts+reddit, facts+wikipedia, all
 
-and scored on the untouched 2024 films. The headline comparison (facts vs all) gets a
+(plus facts+critic and all+critic when critic scores exist, as an upper bound on what early
+reception could add) and scored on the 2024 films. The headline comparison (facts vs all) gets a
 paired bootstrap confidence interval over test films, and the effect on Stage Two is
 measured with the main run's classifier.
 """
@@ -17,7 +18,7 @@ import pandas as pd
 from . import config
 from .dataset import Split
 from .evaluate import classification_metrics, interval_metrics, regression_metrics
-from .features import SIGNAL_FAMILIES, feature_set
+from .features import CRITIC_FEATURES, SIGNAL_FAMILIES, feature_set
 from .models import classifier
 from .stage1 import conformal_qhat, oof_predictions, prepare, tune_and_fit
 from .models import quantile_lgbm
@@ -56,7 +57,14 @@ def run(split: Split, s2_best: str | None = None, s2_params: dict | None = None,
     skipped = [f for f in SIGNAL_FAMILIES if f not in collected]
     if skipped:
         log.info("buzz: no data for %s, those families are left out", ", ".join(skipped))
-    for fs in SETS:
+    # Early reception: critic scores often appear only at or after release, so these rows are an
+    # upper bound on what reviews could add. They never feed the deployed forecaster by default.
+    has_critics = bool(split.train[CRITIC_FEATURES].notna().any().any())
+    if not has_critics:
+        skipped.append("critic")
+        log.info("buzz: no critic scores collected, early-reception comparison left out")
+    critic_sets = ["facts+critic", "all+critic"] if has_critics and not config.USE_CRITIC_SCORES else []
+    for fs in [*SETS, *critic_sets]:
         if fs.startswith("facts+") and fs.split("+", 1)[1] in skipped:
             continue
         cols = feature_set(fs)

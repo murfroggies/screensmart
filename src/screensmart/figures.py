@@ -127,7 +127,7 @@ def reliability(rel: pd.DataFrame, out: Path, demo: bool):
 
 def buzz(table: pd.DataFrame, out: Path, demo: bool):
     t = table.pivot(index="feature_set", columns="model", values="test_RMSE_log")
-    order = ["facts", *[i for i in t.index if i.startswith("facts+")], "all"]
+    order = ["facts", *[i for i in t.index if i.startswith("facts+")], "all", *[i for i in t.index if i == "all+critic"]]
     t = t.reindex(order)
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.4))
     t.plot.barh(ax=axes[0], color=[GREY, ACCENT][: t.shape[1]])
@@ -215,4 +215,125 @@ def fairness(f: pd.DataFrame, out: Path, demo: bool):
     axes[2].set_title("Tier accuracy")
     for ax in axes:
         ax.tick_params(axis="x", labelsize=8)
+    _save(fig, out, demo)
+
+
+def genre_breakdown(g: pd.DataFrame, out: Path, demo: bool):
+    d = g.sort_values("MdAPE_%")
+    fig, axes = plt.subplots(1, 2, figsize=(9, max(3, 0.28 * len(d) + 1)), sharey=True)
+    axes[0].barh([f"{a} ({n})" for a, n in zip(d["genre"], d["n"])], d["MdAPE_%"], color=ACCENT)
+    axes[0].invert_yaxis()
+    axes[0].set_xlabel("Median forecast error (%)")
+    axes[1].barh(range(len(d)), d["tier_accuracy"], color=GREY)
+    axes[1].set_xlim(0, 1)
+    axes[1].set_xlabel("Tier accuracy")
+    fig.suptitle("2024 results by genre (films in brackets; genres overlap)", fontsize=10)
+    _save(fig, out, demo)
+
+
+def eda_films_by_year(counts: pd.DataFrame, out: Path, demo: bool):
+    fig, ax = plt.subplots(figsize=(7, 3.2))
+    bottom = np.zeros(len(counts))
+    for tier in counts.columns:
+        ax.bar(counts.index.astype(str), counts[tier], bottom=bottom, label=tier, color=TIER_COLORS[tier])
+        bottom += counts[tier].to_numpy()
+    ax.set_ylabel("Films")
+    ax.set_title("Films by year and release tier")
+    ax.legend(frameon=False)
+    _save(fig, out, demo)
+
+
+def eda_opening_distribution(d: pd.DataFrame, out: Path, demo: bool):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
+    axes[0].hist(d["opening_gross"] / 1e6, bins=60, color=GREY)
+    axes[0].set_yscale("log")
+    axes[0].set_xlabel("Opening weekend ($M)")
+    axes[0].set_ylabel("Films (log scale)")
+    axes[0].set_title("Raw dollars: a very long tail")
+    bins = np.linspace(d["log_opening"].min(), d["log_opening"].max(), 40)
+    for tier, g in d.groupby("tier"):
+        axes[1].hist(g["log_opening"], bins=bins, alpha=0.65, label=tier, color=TIER_COLORS[tier])
+    ticks = [1e3, 1e4, 1e5, 1e6, 1e7, 1e8]
+    axes[1].set_xticks(np.log(ticks), ["$1K", "$10K", "$100K", "$1M", "$10M", "$100M"])
+    axes[1].set_xlabel("Opening weekend (log scale)")
+    axes[1].set_title("Log dollars, by tier")
+    axes[1].legend(frameon=False)
+    _save(fig, out, demo)
+
+
+def eda_theaters(d: pd.DataFrame, out: Path, demo: bool):
+    fig, ax = plt.subplots(figsize=(5, 4.6))
+    for tier, g in d.groupby("tier"):
+        ax.scatter(g["opening_theaters"].clip(lower=1), g["peak_theaters"], s=7, alpha=0.5, label=tier, color=TIER_COLORS[tier])
+    ax.plot([1, 5000], [1, 5000], color="black", lw=0.8)
+    for v in (config.TIER_LIMITED_MAX, config.TIER_WIDE_MIN):
+        ax.axvline(v, color=GREY, ls=":", lw=0.8)
+        ax.axhline(v, color=GREY, ls=":", lw=0.8)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("Theaters on opening weekend")
+    ax.set_ylabel("Peak theaters")
+    ax.set_title("Films above the line widened after opening")
+    ax.legend(frameon=False, title="Tier by peak")
+    _save(fig, out, demo)
+
+
+def eda_seasonality(monthly: pd.DataFrame, out: Path, demo: bool):
+    fig, ax = plt.subplots(figsize=(7, 3))
+    ax.bar(monthly.index.astype(str), monthly["median"] / 1e6, color=ACCENT)
+    ax.set_xlabel("Release month")
+    ax.set_ylabel("Median opening ($M)")
+    ax.set_title("Seasonality, excluding the pandemic window")
+    _save(fig, out, demo)
+
+
+def eda_genres(g: pd.DataFrame, out: Path, demo: bool):
+    fig, ax = plt.subplots(figsize=(6.5, max(3, 0.28 * len(g) + 1)))
+    ax.barh([f"{i} ({n})" for i, n in zip(g.index, g["size"])], g["median"] / 1e6, color=ACCENT)
+    ax.invert_yaxis()
+    ax.set_xlabel("Median opening ($M)")
+    ax.set_title("Median opening by genre (films in brackets)")
+    _save(fig, out, demo)
+
+
+def eda_coverage(coverage: dict, out: Path, demo: bool):
+    s = pd.Series(coverage).sort_values()
+    fig, ax = plt.subplots(figsize=(6.5, 3.4))
+    ax.barh(s.index, 100 * s.to_numpy(), color=[RED if v == 0 else ACCENT for v in s])
+    for i, v in enumerate(s):
+        ax.text(100 * v + 1, i, f"{100 * v:.0f}%", va="center", fontsize=8)
+    ax.set_xlim(0, 110)
+    ax.set_xlabel("Films with data (%)")
+    ax.set_title("How complete each data source is")
+    _save(fig, out, demo)
+
+
+def eda_correlations(corr: pd.DataFrame, out: Path, demo: bool):
+    labels = ["Log opening" if c == "log_opening" else friendly(c) for c in corr.columns]
+    fig, ax = plt.subplots(figsize=(7.5, 6.5))
+    im = ax.imshow(corr.to_numpy(), cmap="RdBu_r", vmin=-1, vmax=1)
+    ax.grid(False)
+    ax.set_xticks(range(len(labels)), labels, rotation=60, ha="right", fontsize=7)
+    ax.set_yticks(range(len(labels)), labels, fontsize=7)
+    for i in range(len(labels)):
+        for j in range(len(labels)):
+            v = corr.iat[i, j]
+            if pd.notna(v):
+                ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=6, color="white" if abs(v) > 0.6 else "black")
+    fig.colorbar(im, shrink=0.7, label="Spearman correlation")
+    ax.set_title("Correlations between numeric features")
+    _save(fig, out, demo)
+
+
+def eda_buzz(d: pd.DataFrame, out: Path, demo: bool):
+    fig, ax = plt.subplots(figsize=(5.5, 4.2))
+    for tier, g in d.groupby("tier"):
+        ax.scatter(np.exp(g["log_wiki_views_28d"]), g["opening_gross"] / 1e6, s=7, alpha=0.5, label=tier, color=TIER_COLORS[tier])
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    rho = d["log_wiki_views_28d"].corr(d["log_opening"], method="spearman")
+    ax.set_xlabel("Wikipedia views, 28 days before release")
+    ax.set_ylabel("Opening weekend ($M)")
+    ax.set_title(f"Pre-release attention vs opening (Spearman {rho:.2f})")
+    ax.legend(frameon=False)
     _save(fig, out, demo)

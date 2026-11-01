@@ -44,6 +44,15 @@ true effect of going wide), so the demo also checks that each analysis recovers 
    | YouTube Data API v3 | `YOUTUBE_API_KEY` | about 95 films/day on the free quota; the cache resumes |
    | Reddit (PRAW) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | r/movies, r/boxoffice, r/trailers |
    | Google Trends (pytrends) | none | unofficial and rate-limited; rerun to resume |
+   TMDb collects every year in the data, not just the study window, because star power and
+   franchise history look back at earlier films. Everything else covers 2018–2024 only.
+   A collector stops after 5 failures in a row (usually a bad key or used-up quota) and never
+   replaces an existing file with an empty one.
+
+   If you only have the earlier partial TMDb pull, convert it first (a full TMDb collection replaces it):
+   ```bash
+   .venv/bin/python -m screensmart import-tmdb --dataset real --tmdb-details "<folder>/tmdb_details.csv" --films-table "<folder>/boxoffice_films_2018_2024.csv"
+   ```
 3. Collect, then run:
    ```bash
    make collect      # or: .venv/bin/python -m screensmart collect --sources wikipedia,tmdb --limit 200
@@ -66,14 +75,16 @@ true effect of going wide), so the demo also checks that each analysis recovers 
 | 3.3 Cleaning, fuzzy title matching, missing values, winsorising | `preprocess.py`, `utils.fuzzy_match`, `features.FeatureTransformer`, `stage1.winsorise` |
 | 3.3 Anomaly detection (domain rules, IQR + robust z on gross per theater, Isolation Forest, review log) | `preprocess.screen_anomalies` |
 | 3.3 Time split 2018–22 / 2023 / 2024, forward-chaining CV | `dataset.py` |
+| 3.4 Data dictionary, generated with live completeness figures | `data_dictionary.py` → `docs/data_dictionary.md` |
+| 4.1 Exploratory analysis on 2018–2023 only | `eda.py` → `figures/eda_*.png`, `eda_summary.json` |
 | 3.4 Features (star power with shrinkage, franchise history, holiday distance, competition, distributor tier, signals) | `features.py` |
 | 3.5.1 Stage One: lookup baseline, Ridge, Lasso, RF, LightGBM, XGBoost, CatBoost, MLP; Optuna; quantile regression + conformal | `stage1.py`, `models.py` |
 | 3.5.2 Stage Two: two-stage features (out-of-fold forecast + band), six classifiers, balanced weights, SMOTENC, calibration check | `stage2.py` |
 | 3.6 MAPE / RMSE / R², range calibration, accuracy, macro and per-class F1, confusion matrix, reliability | `evaluate.py` |
-| 3.6 Buzz experiment with paired bootstrap | `experiments.py` |
+| 3.6 Buzz experiment with paired bootstrap, plus an early-reception (critic score) comparison when scores exist | `experiments.py` |
 | 3.6 Causal: naive, OLS, propensity matching, AIPW, causal forest; Rosenbaum bounds, negative control, permutation placebo; case studies | `causal.py` |
-| 3.6 Fairness by distributor tier | `fairness.py` |
-| 2.6 SHAP explanations | `explain.py` |
+| 3.6 Fairness by distributor tier; 3.5.1 results by genre | `fairness.py` |
+| 2.6 SHAP explanations: Stage One per film, Stage Two global for any classifier | `explain.py`, `stage2.shap_importance` |
 | 3.7 Streamlit dashboard | `app/streamlit_app.py`, `predict.py` |
 | 3.9 Model card | `model_card.py` → `artifacts/<ds>/reports/model_card.md` |
 
@@ -84,7 +95,8 @@ Everything for a dataset lands in `artifacts/<dataset>/`:
 - `models/screensmart.joblib`: the trained two-stage system
 - `reports/metrics.json`, `model_card.md`, `stage1_models.csv`, `stage1_intervals.csv`, `stage2_models.csv`,
   `test_predictions.csv`, `buzz_experiment.csv`, `buzz_headline.json`, `causal.json`, `causal_cate.csv`,
-  `fairness.csv`, `exclusions.json`, `anomaly_review.csv`, `match_review.csv`
+  `fairness.csv`, `genre_breakdown.csv`, `stage2_shap.csv`, `eda_summary.json`, `data_dictionary.md`,
+  `exclusions.json`, `anomaly_review.csv`, `match_review.csv`
 - `reports/figures/*.png`: every chart used in the dashboard, ready for the report
 
 ## Design choices worth knowing
@@ -98,6 +110,10 @@ Everything for a dataset lands in `artifacts/<dataset>/`:
   worse, so the pipeline compares raw against cross-validated calibrated ECE within 2023 and keeps the better one.
 - **Critic scores are off by default** (`USE_CRITIC_SCORES` in `config.py`) because they often appear
   only at release. Turn them on for an "early reception" ablation.
+- **Peak vs opening theaters.** Tiers use peak theaters as the proposal specifies, but peaks partly reflect how well
+  a film opened. The causal analysis therefore repeats the estimate using opening-weekend theaters, and again without
+  films that changed tier after opening (`causal.definition_samples`).
+- **The held-out year.** EDA, the tier-boundary chart and Stage Two SHAP use 2018–2023 only, to keep 2024 out of any decision.
 - **Causal sample** is standard vs wide films only, where the decision is a realistic choice. The outcome is
   log total domestic gross. `wiki_views_early` (days 29–56 before release) is held out of the features
   as the negative-control outcome.

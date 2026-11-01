@@ -25,7 +25,7 @@ import streamlit as st
 from screensmart import config
 from screensmart.config import Paths
 from screensmart.explain import friendly
-from screensmart.predict import Forecaster, fetch_wikipedia, fetch_youtube
+from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube
 
 st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide")
 config.load_env()
@@ -97,8 +97,9 @@ if paths.is_demo:
                "layout. Nothing here is a finding about the real box office. Add your Box Office Mojo export to "
                "`data/real/raw/` and rerun the pipeline to switch to real data.", icon="⚠️")
 
-tab_fc, tab_perf, tab_buzz, tab_causal, tab_fair, tab_card = st.tabs(
-    ["Forecast a film", "Model performance", "Buzz experiment", "Release-width effect", "Fairness", "Model card"])
+tab_fc, tab_perf, tab_buzz, tab_causal, tab_fair, tab_eda, tab_card = st.tabs(
+    ["Forecast a film", "Model performance", "Buzz experiment", "Release-width effect", "Fairness", "Explore the data",
+     "Model card"])
 
 
 # ----------------------------------------------------------------------------- forecast tab
@@ -147,6 +148,20 @@ def load_example(film_id: str):
                            "peak": int(r["peak_theaters"]), "title": r["title"]}
 
 
+def apply_tmdb(t: dict):
+    s = st.session_state
+    s["f_genres"] = [g for g in t["genres"].split("|") if g in config.GENRES]
+    s["f_rating"] = t["certification"] if t["certification"] in RATINGS else "NR"
+    if t.get("runtime") and 40 <= t["runtime"] <= 240:
+        s["f_runtime"] = int(t["runtime"])
+    s["f_english"] = t.get("original_language") == "en"
+    s["f_budget_m"] = float(t["budget"]) / 1e6 if t.get("budget") else None
+    s["f_cast"] = ", ".join(x for x in t["cast"].split("|") if x)
+    s["f_director"] = t["director"].split("|")[0]
+    coll = t.get("collection") or ""
+    s["f_collection"] = "(none)" if not coll else coll if coll in fc.known_collections() else "(new franchise not in data)"
+
+
 with tab_fc:
     test = fc.table[fc.table["split"] == "test"].sort_values("opening_gross", ascending=False)
     c1, c2 = st.columns([3, 1])
@@ -166,6 +181,23 @@ with tab_fc:
     with left:
         st.subheader("Film details")
         st.text_input("Title", key="f_title")
+        if st.button("Fill in from TMDb", help="Looks the title up on TMDb and fills in the film details below. "
+                                               "Needs TMDB_API_KEY in .env."):
+            try:
+                t = fetch_tmdb(st.session_state["f_title"], st.session_state["f_release_date"])
+            except RuntimeError as err:
+                st.session_state["tmdb_note"] = str(err)
+            else:
+                if t is None:
+                    st.session_state["tmdb_note"] = "No TMDb key set. Add TMDB_API_KEY to .env and restart the app."
+                elif not t:
+                    st.session_state["tmdb_note"] = "No confident TMDb match for that title and year."
+                else:
+                    apply_tmdb(t)
+                    st.session_state["tmdb_note"] = f"Filled in from TMDb (title match {t['match_score']:.0f}/100). Check before using."
+                    st.rerun()
+        if st.session_state.get("tmdb_note"):
+            st.caption(st.session_state["tmdb_note"])
         a, b = st.columns(2)
         a.date_input("Planned release date", key="f_release_date")
         dists = fc.known_distributors()
@@ -350,6 +382,13 @@ with tab_perf:
     if (paths.figures / "stage1_importance.png").exists():
         st.image(str(paths.figures / "stage1_importance.png"), width=640)
 
+    genre = read_report(paths, "genre_breakdown.csv")
+    if genre is not None:
+        st.markdown("**2024 results by genre**")
+        st.image(str(paths.figures / "genre_breakdown.png"))
+        st.dataframe(genre.style.format(precision=2), hide_index=True, width="stretch")
+        st.caption("A film counts once for each of its genres. Genres with fewer than 10 test films are left out.")
+
     st.subheader("Stage Two: tier recommendation")
     cols = ["model", "cv_macro_F1", "val_macro_F1", "test_macro_F1", "test_accuracy", "test_one_away_accuracy",
             "test_ECE", "test_brier"]
@@ -366,7 +405,10 @@ with tab_perf:
     a.image(str(paths.figures / "confusion_matrix.png"))
     b.image(str(paths.figures / "reliability.png"))
     c.image(str(paths.figures / "stage2_importance.png"))
-    st.image(str(paths.figures / "peak_theaters.png"), caption="Peak theater counts and the tier boundaries")
+    if (paths.figures / "stage2_shap.png").exists():
+        st.image(str(paths.figures / "stage2_shap.png"), width=640)
+        st.caption("SHAP for the winning classifier, measured on 2023 films so 2024 stays untouched.")
+    st.image(str(paths.figures / "peak_theaters.png"), caption="Peak theater counts and the tier boundaries (2018-2023)")
 
 
 # ----------------------------------------------------------------------------- buzz tab
@@ -437,6 +479,18 @@ with tab_causal:
             pp = c["permutation_placebo"]
             st.caption(f"Shuffling the treatment {pp['n']} times gives estimates centred on {pp['mean']:+.3f}; "
                        f"permutation p-value {pp['p_value']:.3f}.")
+        chk = c.get("treatment_definition_check")
+        if chk:
+            st.markdown("**Does the definition of 'wide' change the answer?**")
+            st.caption("Peak theaters partly reflect how well a film opened, because hits get more screens. Opening-weekend "
+                       "theaters are fixed before any ticket is sold, so they measure the decision more cleanly.")
+            rows = [{"Treatment defined by": r["definition"], "Films": r["n"], "Wide": r["n_wide"], "Standard": r["n_standard"],
+                     "Naive %": r["naive_pct"], "Causal forest %": r["forest_ate_pct"],
+                     "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
+                     "AIPW %": r["aipw_ate_pct"],
+                     "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%",
+                     **({"True effect %": r["true_ate_pct"]} if "true_ate_pct" in r else {})} for r in chk]
+            st.dataframe(pd.DataFrame(rows).style.format(precision=0), hide_index=True, width="stretch")
         st.markdown("**Who gains most from going wide?**")
         a, b = st.columns(2)
         a.dataframe(pd.DataFrame(c["cate_by_distributor_tier"])[["distributor_tier", "size", "pct"]]
@@ -469,6 +523,32 @@ with tab_fair:
         st.caption("2024 test films. Negative bias = under-forecast. Under-recommended = recommended a narrower tier "
                    "than the film actually got. Tier labels reflect past programming decisions, so any historic "
                    "under-allocation of smaller distributors is inherited by the recommender.")
+
+
+# ----------------------------------------------------------------------------- explore tab
+with tab_eda:
+    st.subheader("Exploring the data")
+    es = read_report(paths, "eda_summary.json")
+    if es is None:
+        st.info("Run `python -m screensmart build` to produce the exploratory analysis.")
+    else:
+        st.caption(f"{es['note']} {es['films_analysed']:,} of {es['films_total']:,} films analysed.")
+        st.image(str(paths.figures / "eda_coverage.png"), width=640)
+        a, b = st.columns(2)
+        a.image(str(paths.figures / "eda_films_by_year.png"))
+        b.image(str(paths.figures / "eda_seasonality.png"))
+        st.image(str(paths.figures / "eda_opening_distribution.png"))
+        a, b = st.columns(2)
+        a.image(str(paths.figures / "eda_opening_vs_peak_theaters.png"))
+        if (paths.figures / "eda_wikipedia_vs_opening.png").exists():
+            b.image(str(paths.figures / "eda_wikipedia_vs_opening.png"))
+        a, b = st.columns(2)
+        a.image(str(paths.figures / "eda_genres.png"))
+        b.image(str(paths.figures / "eda_correlations.png"))
+    dd = read_report(paths, "data_dictionary.csv")
+    if dd is not None:
+        with st.expander(f"Data dictionary ({len(dd)} columns)"):
+            st.dataframe(dd, hide_index=True, width="stretch")
 
 
 # ----------------------------------------------------------------------------- model card

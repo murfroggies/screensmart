@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .. import config
-from ..utils import log, make_film_id, parse_money
+from ..utils import log, make_film_id, parse_money, repair_title
 
 CANDIDATES = {
     "date": ["date", "day", "report_date"],
@@ -146,6 +146,7 @@ def load_films(raw_dir: Path, columns: dict | None = None) -> pd.DataFrame:
             f"or (title, release_date, opening_gross). Found columns: {list(raw.columns)}"
         )
 
+    films["title"] = films["title"].map(repair_title)
     films["film_id"] = [make_film_id(t, d) for t, d in zip(films["title"], films["release_date"])]
     # Same normalised title in the same year: keep the bigger release.
     films = films.sort_values("total_gross", ascending=False).drop_duplicates("film_id")

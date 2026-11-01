@@ -24,6 +24,15 @@ def setup_logging(level: int = logging.INFO) -> None:
     logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 
 
+_BROKEN_ESCAPE = re.compile(r"u(00[89a-f][0-9a-f]|01[0-9a-f]{2}|20[0-9a-f]{2})")
+
+
+def repair_title(title: str) -> str:
+    """The export lost the backslash in unicode escapes: 'Poku00e9mon' -> 'Pokémon'.
+    Only codes for accented letters and punctuation are touched, so ordinary words are safe."""
+    return _BROKEN_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), str(title))
+
+
 def normalize_title(title: str) -> str:
     """Lowercase, strip accents, punctuation, a leading article and trailing ', The'."""
     t = unicodedata.normalize("NFKD", str(title)).encode("ascii", "ignore").decode()
