@@ -102,9 +102,9 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `trends_peak` | Google Trends | Log of peak weekly US interest in the 8 weeks before release, as a ratio to a fixed anchor term ('movie tickets'). | 0.0% | 0 |
-| `trends_mean` | Google Trends | Log of mean weekly interest over the same 8 weeks, as the same ratio. | 0.0% | 0 |
-| `trends_slope` | Google Trends | Signed log of the slope of that ratio over the last 4 weeks before release. | 0.0% | 0 |
+| `trends_peak` | Google Trends | Log of peak weekly US interest in the 8 weeks before release, as a ratio to a fixed anchor term ('movie tickets'). | 99.4% | 1,304 |
+| `trends_mean` | Google Trends | Log of mean weekly interest over the same 8 weeks, as the same ratio. | 99.4% | 1,313 |
+| `trends_slope` | Google Trends | Signed log of the slope of that ratio over the last 4 weeks before release. | 99.4% | 1,286 |
 
 ## Public preference: trailer
 
