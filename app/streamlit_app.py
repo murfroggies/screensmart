@@ -25,7 +25,7 @@ import streamlit as st
 
 from screensmart import config
 from screensmart.config import Paths
-from screensmart.deploy import fetch_bundle
+from screensmart.deploy import unpack_bundle
 from screensmart.explain import friendly
 from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube
 
@@ -76,12 +76,12 @@ def md_money(x: float) -> str:
     return money(x).replace("$", "\\$")
 
 
-@st.cache_resource(show_spinner="Downloading trained models...")
-def fetch_hosted_bundle() -> bool:
-    return fetch_bundle()
+@st.cache_resource(show_spinner="Unpacking trained models...")
+def unpack_hosted_bundle() -> bool:
+    return unpack_bundle()
 
 
-try:  # hosted only: API keys and the bundle location live in Streamlit secrets
+try:  # hosted only: API keys live in Streamlit secrets
     for key, value in st.secrets.items():
         if isinstance(value, str):
             os.environ.setdefault(key, value)
@@ -89,7 +89,7 @@ except FileNotFoundError:
     pass
 
 datasets = available_datasets()
-if "real" not in datasets and fetch_hosted_bundle():
+if "real" not in datasets and unpack_hosted_bundle():
     datasets = available_datasets()
 if not datasets:
     st.error("No trained models yet. Run `python -m screensmart demo-data` then `python -m screensmart all`.")

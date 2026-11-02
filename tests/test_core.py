@@ -173,6 +173,19 @@ def test_deploy_bundle_leaves_out_raw_data_and_caches():
     assert not any(part in {"raw", "cache", "interim"} for p in paths for part in p.parts)
 
 
+def test_unpack_bundle_restores_files_and_reports_a_missing_bundle(tmp_path):
+    import tarfile
+    from screensmart.deploy import unpack_bundle
+    archive = tmp_path / "bundle.tar.gz"
+    assert not unpack_bundle(archive, tmp_path / "root")
+    source = tmp_path / "metrics.json"
+    source.write_text("{}")
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(source, arcname="artifacts/real/reports/metrics.json")
+    assert unpack_bundle(archive, tmp_path / "root")
+    assert (tmp_path / "root/artifacts/real/reports/metrics.json").read_text() == "{}"
+
+
 def test_genre_breakdown_counts_each_genre_and_drops_small_groups():
     from screensmart.fairness import by_genre
     n = 12

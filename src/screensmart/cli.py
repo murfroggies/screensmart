@@ -61,8 +61,10 @@ def main(argv=None) -> None:
                 films = films.sample(frac=1, random_state=config.SEED)
             COLLECTORS[s](films, paths, limit=a.limit)
     elif a.command == "bundle":
-        from .deploy import BUNDLE_NAME, make_bundle
-        make_bundle(paths, paths.models.parent / BUNDLE_NAME)
+        from .deploy import make_bundle
+        if paths.is_demo:
+            raise SystemExit("bundle packages the real results for the hosted dashboard: use --dataset real")
+        make_bundle(paths)
     else:
         from . import pipeline
         skip =tuple(s for s in a.skip.split(",") if s)
