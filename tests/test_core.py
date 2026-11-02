@@ -157,6 +157,22 @@ def test_treatment_definitions_use_opening_theaters_and_drop_unfinished_runs():
     assert len(s["Peak theaters (main analysis)"][0]) == 4
 
 
+def test_confounder_checks_keep_facts_and_drop_only_the_named_signals():
+    from screensmart.causal import CONFOUNDER_CHECKS
+    from screensmart.features import FACT_FEATURES, SIGNAL_FAMILIES, SIGNAL_FEATURES
+    assert CONFOUNDER_CHECKS["All signals (main analysis)"] == ()
+    assert set(CONFOUNDER_CHECKS["Without Google Trends"]) == set(SIGNAL_FAMILIES["trends"])
+    facts_only = set(CONFOUNDER_CHECKS["Film facts only, no public signals"])
+    assert facts_only == set(SIGNAL_FEATURES) and not facts_only & set(FACT_FEATURES)
+
+
+def test_deploy_bundle_leaves_out_raw_data_and_caches():
+    from screensmart.deploy import bundle_paths
+    paths = bundle_paths(config.Paths("demo"))
+    assert paths and all(p.is_relative_to(config.ROOT) for p in paths)
+    assert not any(part in {"raw", "cache", "interim"} for p in paths for part in p.parts)
+
+
 def test_genre_breakdown_counts_each_genre_and_drops_small_groups():
     from screensmart.fairness import by_genre
     n = 12

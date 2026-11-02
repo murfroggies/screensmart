@@ -32,7 +32,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from . import config
-from .features import FeatureTransformer, feature_set
+from .features import SIGNAL_FAMILIES, SIGNAL_FEATURES, FeatureTransformer, feature_set
 from .utils import log, tier_from_theaters
 
 S = config.SEED
@@ -140,9 +140,9 @@ def causal_forest(X: pd.DataFrame, t: np.ndarray, y: np.ndarray):
     return cf, cate, lo, hi, (float(cf.ate(X)), float(ate_lo), float(ate_hi))
 
 
-def _design(d: pd.DataFrame) -> pd.DataFrame:
-    """Confounders: every pre-release feature plus year indicators."""
-    cols = [c for c in feature_set(CONFOUNDER_SET) if c not in EXCLUDE]
+def _design(d: pd.DataFrame, drop: tuple[str, ...] = ()) -> pd.DataFrame:
+    """Confounders: every pre-release feature (minus `drop`) plus year indicators."""
+    cols = [c for c in feature_set(CONFOUNDER_SET) if c not in EXCLUDE and c not in drop]
     tf = FeatureTransformer(cols).fit(d, d["distributor_tier"])
     X = tf.transform(d, d["distributor_tier"])
     for y_ in sorted(d["year"].unique())[1:]:
@@ -172,27 +172,43 @@ def definition_samples(table: pd.DataFrame) -> dict[str, tuple[pd.DataFrame, np.
     return out
 
 
+def _check_row(name: str, d: pd.DataFrame, t: np.ndarray, truth: pd.DataFrame | None,
+               drop: tuple[str, ...] = ()) -> dict:
+    X, y = _design(d, drop), d["log_total"].to_numpy()
+    e = crossfit_propensity(X, t)
+    keep = (e > 0.05) & (e < 0.95)
+    dr = aipw(X[keep].reset_index(drop=True), t[keep], y[keep], e[keep])
+    *_, (cf_ate, cf_lo, cf_hi) = causal_forest(X, t, y)
+    row = {"definition": name, "n": int(len(d)), "n_wide": int(t.sum()), "n_standard": int((1 - t).sum()),
+           "naive_pct": pct(y[t == 1].mean() - y[t == 0].mean()),
+           "aipw_ate_pct": pct(dr["ATE"]), "aipw_ci_pct": [pct(dr["ATE"] - 1.96 * dr["ATE_se"]),
+                                                           pct(dr["ATE"] + 1.96 * dr["ATE_se"])],
+           "aipw_overlap_films": int(keep.sum()),
+           "forest_ate_pct": pct(cf_ate), "forest_ci_pct": [pct(cf_lo), pct(cf_hi)]}
+    if truth is not None:
+        true = d[["film_id"]].merge(truth[["film_id", "true_effect_wide_log"]], on="film_id", how="left")
+        row["true_ate_pct"] = pct(float(true["true_effect_wide_log"].mean()))
+    log.info("causal check [%s]: forest %+.0f%%, AIPW %+.0f%% (n=%d)", name, row["forest_ate_pct"],
+             row["aipw_ate_pct"], row["n"])
+    return row
+
+
 def definition_check(table: pd.DataFrame, truth: pd.DataFrame | None = None) -> list[dict]:
-    rows = []
-    for name, (d, t) in definition_samples(table).items():
-        X, y = _design(d), d["log_total"].to_numpy()
-        e = crossfit_propensity(X, t)
-        keep = (e > 0.05) & (e < 0.95)
-        dr = aipw(X[keep].reset_index(drop=True), t[keep], y[keep], e[keep])
-        *_, (cf_ate, cf_lo, cf_hi) = causal_forest(X, t, y)
-        row = {"definition": name, "n": int(len(d)), "n_wide": int(t.sum()), "n_standard": int((1 - t).sum()),
-               "naive_pct": pct(y[t == 1].mean() - y[t == 0].mean()),
-               "aipw_ate_pct": pct(dr["ATE"]), "aipw_ci_pct": [pct(dr["ATE"] - 1.96 * dr["ATE_se"]),
-                                                               pct(dr["ATE"] + 1.96 * dr["ATE_se"])],
-               "aipw_overlap_films": int(keep.sum()),
-               "forest_ate_pct": pct(cf_ate), "forest_ci_pct": [pct(cf_lo), pct(cf_hi)]}
-        if truth is not None:
-            true = d[["film_id"]].merge(truth[["film_id", "true_effect_wide_log"]], on="film_id", how="left")
-            row["true_ate_pct"] = pct(float(true["true_effect_wide_log"].mean()))
-        rows.append(row)
-        log.info("causal check [%s]: forest %+.0f%%, AIPW %+.0f%% (n=%d)", name, row["forest_ate_pct"],
-                 row["aipw_ate_pct"], row["n"])
-    return rows
+    return [_check_row(name, d, t, truth) for name, (d, t) in definition_samples(table).items()]
+
+
+# Late searches can respond to a wide release being announced. Controlling for them would
+# then remove part of the effect being measured, so the estimate is repeated without them.
+CONFOUNDER_CHECKS = {
+    "All signals (main analysis)": (),
+    "Without Google Trends": tuple(SIGNAL_FAMILIES["trends"]),
+    "Film facts only, no public signals": tuple(SIGNAL_FEATURES),
+}
+
+
+def confounder_check(table: pd.DataFrame, truth: pd.DataFrame | None = None) -> list[dict]:
+    d, t = definition_samples(table)["Peak theaters (main analysis)"]
+    return [_check_row(name, d, t, truth, drop) for name, drop in CONFOUNDER_CHECKS.items()]
 
 
 def run(table: pd.DataFrame, truth: pd.DataFrame | None = None, recommendations: pd.DataFrame | None = None,
@@ -303,6 +319,7 @@ def run(table: pd.DataFrame, truth: pd.DataFrame | None = None, recommendations:
                                "cate_corr_with_truth": float(pd.Series(cate).corr(pd.Series(true)))}
 
     out["treatment_definition_check"] = definition_check(table, truth)
+    out["confounder_check"] = confounder_check(table, truth)
     out["case_studies"] = case_studies(d, recommendations)
     out["_films"] = d[["film_id", "title", "year", "tier", "distributor_tier", "propensity", "cate", "cate_lo",
                        "cate_hi"]]

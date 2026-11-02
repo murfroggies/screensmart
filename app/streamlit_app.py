@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +25,7 @@ import streamlit as st
 
 from screensmart import config
 from screensmart.config import Paths
+from screensmart.deploy import fetch_bundle
 from screensmart.explain import friendly
 from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube
 
@@ -74,7 +76,21 @@ def md_money(x: float) -> str:
     return money(x).replace("$", "\\$")
 
 
+@st.cache_resource(show_spinner="Downloading trained models...")
+def fetch_hosted_bundle() -> bool:
+    return fetch_bundle()
+
+
+try:  # hosted only: API keys and the bundle location live in Streamlit secrets
+    for key, value in st.secrets.items():
+        if isinstance(value, str):
+            os.environ.setdefault(key, value)
+except FileNotFoundError:
+    pass
+
 datasets = available_datasets()
+if "real" not in datasets and fetch_hosted_bundle():
+    datasets = available_datasets()
 if not datasets:
     st.error("No trained models yet. Run `python -m screensmart demo-data` then `python -m screensmart all`.")
     st.stop()
@@ -486,6 +502,18 @@ with tab_causal:
                        "theaters are fixed before any ticket is sold, so they measure the decision more cleanly.")
             rows = [{"Treatment defined by": r["definition"], "Films": r["n"], "Wide": r["n_wide"], "Standard": r["n_standard"],
                      "Naive %": r["naive_pct"], "Causal forest %": r["forest_ate_pct"],
+                     "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
+                     "AIPW %": r["aipw_ate_pct"],
+                     "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%",
+                     **({"True effect %": r["true_ate_pct"]} if "true_ate_pct" in r else {})} for r in chk]
+            st.dataframe(pd.DataFrame(rows).style.format(precision=0), hide_index=True, width="stretch")
+        chk = c.get("confounder_check")
+        if chk:
+            st.markdown("**Does controlling for late buzz change the answer?**")
+            st.caption("Searches just before release can respond to a wide release being announced. Controlling for them "
+                       "could then remove part of the effect, so the estimate is repeated without them. Dropping them "
+                       "also risks leaving out real differences in appeal, so these rows bracket the answer.")
+            rows = [{"Controls": r["definition"], "Films": r["n"], "Causal forest %": r["forest_ate_pct"],
                      "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
                      "AIPW %": r["aipw_ate_pct"],
                      "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%",

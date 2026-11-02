@@ -120,7 +120,14 @@ Everything for a dataset lands in `artifacts/<dataset>/`:
 
 ## Deploying the dashboard (Streamlit Community Cloud)
 
-Push the repo to GitHub with the trained artifacts for the real dataset
-(`git add -f artifacts/real data/real/processed`), then create an app pointing at `app/streamlit_app.py`.
-Streamlit Cloud installs `requirements.txt`. The app adds `src/` to the import path itself.
-Add API keys as Streamlit secrets if you want live fetches.
+Data and trained models stay out of git. The hosted app downloads them from a private release:
+
+1. Run `python -m screensmart bundle --dataset real`, which writes
+   `artifacts/real/screensmart_bundle.tar.gz` (models, reports and the two processed tables, no raw data or caches).
+2. Upload it to a release tagged `dashboard-bundle` in the private repo.
+3. Create an app pointing at `app/streamlit_app.py`, on Python 3.11.
+4. Add these secrets: `BUNDLE_REPO` (owner/name) and `BUNDLE_GITHUB_TOKEN` (a fine-grained token with read-only
+   Contents access to that repo). Add API keys too if you want live fetches.
+
+Streamlit Cloud installs `requirements.txt` and `packages.txt`. The app adds `src/` to the import path itself.
+After a retrain, make and upload a new bundle, then reboot the app.

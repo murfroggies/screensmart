@@ -85,12 +85,16 @@ def write_model_card(paths: Paths) -> str:
             lines.append("")
     causal_file = rep / "causal.json"
     if causal_file.exists():
-        chk = read_json(causal_file).get("treatment_definition_check")
-        if chk:
-            lines += ["## Causal estimate under different definitions of 'wide'",
-                      "| Treatment defined by | Films | Causal forest ATE | AIPW ATE (overlap) |", "|---|---|---|---|"]
-            lines += [f"| {r['definition']} | {r['n']} | {r['forest_ate_pct']:+.0f}% | {r['aipw_ate_pct']:+.0f}% |" for r in chk]
-            lines.append("")
+        causal_report = read_json(causal_file)
+        for key, title, first_col in (("treatment_definition_check", "Causal estimate under different definitions of 'wide'",
+                                       "Treatment defined by"),
+                                      ("confounder_check", "Causal estimate with and without late buzz as a control",
+                                       "Controls")):
+            chk = causal_report.get(key)
+            if chk:
+                lines += [f"## {title}", f"| {first_col} | Films | Causal forest ATE | AIPW ATE (overlap) |", "|---|---|---|---|"]
+                lines += [f"| {r['definition']} | {r['n']} | {r['forest_ate_pct']:+.0f}% | {r['aipw_ate_pct']:+.0f}% |" for r in chk]
+                lines.append("")
     lines += [
         "## Data",
         f"US theatrical releases {min(config.STUDY_YEARS)}-{max(config.STUDY_YEARS)} (earlier films used only as "

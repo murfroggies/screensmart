@@ -10,7 +10,7 @@ from .utils import log, setup_logging
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="screensmart", description=__doc__)
-    ap.add_argument("command", choices=["demo-data", "import-tmdb", "collect", "build", "train", "analyze", "all", "card"])
+    ap.add_argument("command", choices=["demo-data", "import-tmdb", "collect", "build", "train", "analyze", "all", "card", "bundle"])
     ap.add_argument("--dataset", choices=["real", "demo"], default=None,
                     help="default: real if data/real/raw/boxoffice* exists, else demo")
     ap.add_argument("--sources", default="wikipedia,tmdb,omdb,youtube,reddit,trends",
@@ -60,9 +60,12 @@ def main(argv=None) -> None:
             if s in ("youtube", "trends"):
                 films = films.sample(frac=1, random_state=config.SEED)
             COLLECTORS[s](films, paths, limit=a.limit)
+    elif a.command == "bundle":
+        from .deploy import BUNDLE_NAME, make_bundle
+        make_bundle(paths, paths.models.parent / BUNDLE_NAME)
     else:
         from . import pipeline
-        skip = tuple(s for s in a.skip.split(",") if s)
+        skip =tuple(s for s in a.skip.split(",") if s)
         if a.command in ("build", "all"):
             pipeline.build(paths)
         if a.command in ("train", "all"):
