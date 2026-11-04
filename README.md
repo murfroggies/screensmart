@@ -131,4 +131,8 @@ start, so **keep this repo private**: the bundle holds film-level box office dat
 Streamlit Cloud installs `app/requirements.txt` (it looks next to the entrypoint first) and `packages.txt`. That list
 leaves out the training-only libraries and uses `xgboost-cpu`, so the hosted app downloads about 300 MB instead of
 about 700 MB on each boot. Keep its versions in step with `requirements.txt`. The app adds `src/` to the import path itself.
+The look (light and dark themes, fonts) lives in `.streamlit/config.toml`.
+
+Each push restarts the hosted app, and a browser tab left open across a restart can show
+"Importing a module script failed" on every input. Reloading the page fixes it, so avoid pushing just before a demo.
 After a retrain, commit a new bundle (each one adds its size to the git history), then reboot the app.

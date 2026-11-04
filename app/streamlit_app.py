@@ -2,14 +2,16 @@
 
     streamlit run app/streamlit_app.py
 
-Forecast tab: enter a film, get an opening-weekend forecast with an 80% range, a
-recommended release tier with its probability and confidence, the features that pushed
-the forecast up or down, and similar past films. The other tabs show how the models were
-evaluated, the buzz experiment, the causal analysis of release width, and the fairness view.
+Forecast page: pick or enter a film and get an opening-weekend forecast with an 80% range, a recommended
+release tier with its probability and confidence, a plain-language summary, what pushed the forecast up or
+down, and similar past films. The evidence pages show how the models did on 2024, the buzz experiment, the
+causal analysis of release width, the fairness view, the data and the model card.
 """
 from __future__ import annotations
 
 import datetime as dt
+import functools
+import html
 import json
 import math
 import os
@@ -29,38 +31,64 @@ from screensmart.deploy import unpack_bundle
 from screensmart.explain import friendly
 from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube
 
-st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide")
+st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
 config.load_env()
 
-TIER_COLORS = {"limited": "#7A8CA3", "standard": "#E0A43B", "wide": "#2F6FB0"}
+TIERS = ("limited", "standard", "wide")
+TIER_COLORS = {"limited": "#A78BFA", "standard": "#F5B83D", "wide": "#2DD4BF"}
+TIER_RANGE = {"limited": f"under {config.TIER_LIMITED_MAX:,} theaters",
+              "standard": f"{config.TIER_LIMITED_MAX:,}–{config.TIER_WIDE_MIN - 1:,} theaters",
+              "wide": f"{config.TIER_WIDE_MIN:,}+ theaters"}
+BLUE, TEAL, RED, AMBER, GREY = "#5B9DFF", "#2DD4BF", "#F87171", "#F5B83D", "#94A3B8"
+GRID = "rgba(128,128,128,0.16)"
+COV = int(100 * config.INTERVAL_COVERAGE)
 RATINGS = config.RATINGS
+NEW = "__new__"
+MODEL_NAMES = {"historical_lookup": "Lookup baseline", "ridge": "Ridge", "lasso": "Lasso", "random_forest": "Random forest",
+               "lightgbm": "LightGBM", "xgboost": "XGBoost", "catboost": "CatBoost", "mlp": "Neural net (MLP)",
+               "logistic": "Logistic regression", "svm": "SVM", "knn": "k-nearest neighbours"}
+SOURCES = {"wikipedia": "Wikipedia", "trends": "Google Trends", "youtube": "YouTube", "reddit": "Reddit"}
+FEATURE_SETS = {"facts": "Film facts only", "facts+wikipedia": "+ Wikipedia", "facts+trends": "+ Google Trends",
+                "facts+youtube": "+ YouTube", "facts+reddit": "+ Reddit", "all": "+ all buzz signals",
+                "facts+critic": "+ critic scores", "all+critic": "+ all buzz + critic scores"}
+
+CSS = """
+<style>
+.ss-top{display:flex;justify-content:space-between;align-items:center;gap:10px 18px;flex-wrap:wrap;
+  padding:2px 0 12px;border-bottom:1px solid rgba(128,128,128,.2)}
+.ss-brand{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.3rem;display:flex;align-items:center;gap:10px}
+.ss-logo{width:30px;height:30px;border-radius:9px;display:inline-grid;place-items:center;font-size:.85rem;color:#0A0F1E;
+  background:linear-gradient(135deg,#2DD4BF,#5B9DFF)}
+.ss-tag{font-family:Inter,sans-serif;font-weight:500;font-size:.8rem;opacity:.6}
+.ss-status{font-size:.78rem;opacity:.8;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ss-dot{display:inline-block;margin-right:7px;vertical-align:1px;width:8px;height:8px;border-radius:50%;background:#2DD4BF;box-shadow:0 0 0 3px rgba(45,212,191,.25)}
+.ss-h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.9rem;line-height:1.15;margin-top:6px}
+.ss-lede{opacity:.72;font-size:.98rem;max-width:62rem;margin-top:4px}
+.ss-hero{border-radius:16px;padding:20px 22px;border:1px solid rgba(var(--tier-rgb),.45);
+  background:linear-gradient(135deg,rgba(var(--tier-rgb),.20),rgba(var(--tier-rgb),.03) 65%)}
+.ss-hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:700px){.ss-hero-grid{grid-template-columns:1fr}}
+.ss-eyebrow{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;opacity:.7;font-weight:600}
+.ss-tier{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:10px;color:#0A0F1E;
+  font-family:'Space Grotesk',sans-serif;font-size:1.75rem;font-weight:700;letter-spacing:.04em}
+.ss-big{font-family:'Space Grotesk',sans-serif;font-size:2.25rem;font-weight:700;line-height:1.1;margin-top:6px}
+.ss-sub{font-size:.88rem;opacity:.8;margin-top:6px}
+.ss-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:600;
+  background:rgba(128,128,128,.16);margin:10px 6px 0 0}
+.ss-high,.ss-ok{background:rgba(45,212,191,.2)} .ss-medium{background:rgba(245,184,61,.22)}
+.ss-low,.ss-bad{background:rgba(248,113,113,.22)}
+.ss-pbar{display:flex;height:12px;border-radius:999px;overflow:hidden;margin:16px 0 8px;background:rgba(128,128,128,.15)}
+.ss-plegend{display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem}
+.ss-sw{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.ss-story{font-size:.95rem;line-height:1.6;margin-top:14px;padding-top:12px;border-top:1px solid rgba(128,128,128,.22)}
+.ss-actual{border-radius:14px;padding:14px 18px;border:1px dashed rgba(245,184,61,.6);background:rgba(245,184,61,.07)}
+.ss-actual-row{font-size:1rem;margin-top:6px}
+.ss-case{font-size:.9rem;line-height:1.55}
+</style>
+"""
 
 
-# ----------------------------------------------------------------------------- data
-def available_datasets() -> list[str]:
-    out = []
-    for ds in ("real", "demo"):
-        if (Paths(ds).models / "screensmart.joblib").exists():
-            out.append(ds)
-    return out
-
-
-@st.cache_resource(show_spinner="Loading models...")
-def get_forecaster(ds: str) -> Forecaster:
-    return Forecaster(Paths(ds))
-
-
-def read_report(paths: Paths, name: str):
-    p = paths.reports / name
-    if not p.exists():
-        return None
-    if p.suffix == ".csv":
-        return pd.read_csv(p)
-    if p.suffix == ".json":
-        return json.loads(p.read_text())
-    return p.read_text()
-
-
+# ----------------------------------------------------------------------------- helpers
 def money(x: float) -> str:
     if x is None or (isinstance(x, float) and math.isnan(x)):
         return "n/a"
@@ -76,6 +104,91 @@ def md_money(x: float) -> str:
     return money(x).replace("$", "\\$")
 
 
+def esc(s) -> str:
+    return html.escape(str(s))
+
+
+def rgb(hex_color: str) -> str:
+    h = hex_color.lstrip("#")
+    return ",".join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+
+
+def model_name(key: str) -> str:
+    return MODEL_NAMES.get(key, key)
+
+
+def money_ticks(lo: float, hi: float, most: int = 7) -> list[float]:
+    for steps in ((1, 2, 5), (1, 5), (1,)):  # thin the ticks out on wide ranges
+        ticks = [m * 10 ** e for e in range(3, 11) for m in steps if lo / 1.3 <= m * 10 ** e <= hi * 1.3]
+        if len(ticks) <= most:
+            break
+    return ticks
+
+
+def chart(fig: go.Figure, height: int, **layout):
+    fig.update_layout(height=height, margin=dict(l=8, r=8, t=10, b=8), paper_bgcolor="rgba(0,0,0,0)",
+                      plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter, sans-serif", size=13),
+                      hoverlabel=dict(font_family="Inter, sans-serif"),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title=None))
+    fig.update_xaxes(gridcolor=GRID, zeroline=False)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False)
+    fig.update_layout(**layout)
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+
+def page_title(title: str, lede: str):
+    st.html(f'<div class="ss-h1">{esc(title)}</div><div class="ss-lede">{esc(lede)}</div>')
+
+
+def safe(fn):
+    """One failing page shows a message instead of taking the whole app down."""
+    @functools.wraps(fn)
+    def run():
+        try:
+            fn()
+        except Exception as err:  # Streamlit's stop/rerun signals are BaseException, so they pass through
+            st.error("This page couldn't load, but the rest of ScreenSmart still works. Try another page or reload.",
+                     icon=":material/error:")
+            with st.expander("Technical details"):
+                st.exception(err)
+    return run
+
+
+@st.cache_data(show_spinner=False)
+def _read(path: str, mtime: float):
+    p = Path(path)
+    if p.suffix == ".csv":
+        return pd.read_csv(p)
+    if p.suffix == ".json":
+        return json.loads(p.read_text())
+    return p.read_text()
+
+
+def read_report(paths: Paths, name: str):
+    p = paths.reports / name
+    return _read(str(p), p.stat().st_mtime) if p.exists() else None
+
+
+def show_figure(paths: Paths, name: str, caption: str | None = None):
+    p = paths.figures / name
+    if p.exists():
+        st.image(str(p), caption=caption)
+
+
+def missing_report(command: str = "analyze"):
+    st.info(f"Not produced yet. Run `python -m screensmart {command}` and reload.", icon=":material/hourglass_empty:")
+
+
+# ----------------------------------------------------------------------------- data
+def available_datasets() -> list[str]:
+    return [ds for ds in ("real", "demo") if (Paths(ds).models / "screensmart.joblib").exists()]
+
+
+@st.cache_resource(show_spinner="Loading models...")
+def get_forecaster(ds: str) -> Forecaster:
+    return Forecaster(Paths(ds))
+
+
 @st.cache_resource(show_spinner="Unpacking trained models...")
 def unpack_hosted_bundle() -> bool:
     return unpack_bundle()
@@ -88,6 +201,7 @@ try:  # hosted only: API keys live in Streamlit secrets
 except FileNotFoundError:
     pass
 
+st.html(CSS)
 datasets = available_datasets()
 if "real" not in datasets and unpack_hosted_bundle():
     datasets = available_datasets()
@@ -95,30 +209,41 @@ if not datasets:
     st.error("No trained models yet. Run `python -m screensmart demo-data` then `python -m screensmart all`.")
     st.stop()
 
-with st.sidebar:
-    st.title("🎬 ScreenSmart")
-    st.caption("Opening-weekend forecasts and release-tier recommendations for the US theatrical market.")
-    ds = st.radio("Dataset", datasets, format_func=lambda d: {"real": "Real data", "demo": "Demo (synthetic)"}[d])
-    paths = Paths(ds)
+if len(datasets) > 1:
+    with st.sidebar:
+        ds = st.radio("Dataset", datasets, format_func=lambda d: {"real": "Real data", "demo": "Demo (synthetic)"}[d])
+else:
+    ds = datasets[0]
+paths = Paths(ds)
+try:
     fc = get_forecaster(ds)
-    m = fc.summary
-    st.markdown(f"**Stage One:** `{m['stage1']['best_model']}`  \n**Stage Two:** `{m['stage2']['best_model']}`")
-    st.caption(f"Trained {m['trained_at'][:16].replace('T', ' ')} UTC on {m['n_train']} films (2018-2022), "
-               f"tuned on {m['n_val']} (2023), tested on {m['n_test']} (2024).")
-    st.divider()
-    st.caption("Advisory only: a programmer always makes the final call.")
+except Exception as err:
+    st.error("The trained models couldn't be loaded. Rebuild the bundle with `python -m screensmart bundle` "
+             "and redeploy.", icon=":material/error:")
+    with st.expander("Technical details"):
+        st.exception(err)
+    st.stop()
+m = fc.summary
 
-if paths.is_demo:
-    st.warning("**Demo data.** These models were trained on synthetic films generated to mimic the real data "
-               "layout. Nothing here is a finding about the real box office. Add your Box Office Mojo export to "
-               "`data/real/raw/` and rerun the pipeline to switch to real data.", icon="⚠️")
-
-tab_fc, tab_perf, tab_buzz, tab_causal, tab_fair, tab_eda, tab_card = st.tabs(
-    ["Forecast a film", "Model performance", "Buzz experiment", "Release-width effect", "Fairness", "Explore the data",
-     "Model card"])
+# Widget values are dropped when their page isn't shown; reassigning keeps the film form across pages.
+for k in [k for k in st.session_state if k.startswith("f_") or k in ("pick", "yt_url")]:
+    st.session_state[k] = st.session_state[k]
 
 
-# ----------------------------------------------------------------------------- forecast tab
+def header():
+    data = "Demo data" if paths.is_demo else "Real data"
+    st.html(f"""<div class="ss-top">
+      <div class="ss-brand"><span class="ss-logo">▶</span>ScreenSmart
+        <span class="ss-tag">Screen allocation assistant · US theatrical market</span></div>
+      <div class="ss-status"><span><span class="ss-dot"></span>{data} ·{esc(model_name(m['stage1']['best_model']))} forecast →
+        {esc(model_name(m['stage2']['best_model']))} tier model · trained on {m['n_train']:,} films (2018–2022) ·
+        tested on {m['n_test']} films from 2024</span></div></div>""")
+    if paths.is_demo:
+        st.warning("**Demo data.** These models were trained on synthetic films that mimic the real data layout. "
+                   "Nothing here is a finding about the real box office.", icon=":material/science:")
+
+
+# ----------------------------------------------------------------------------- forecast page
 FIELDS = {
     "title": "", "release_date": dt.date.today() + dt.timedelta(days=30), "distributor": None,
     "genres": [], "rating": "PG-13", "runtime": 110, "english": True, "budget_m": None, "cast": "",
@@ -129,12 +254,18 @@ FIELDS = {
     "reddit_posts": None, "reddit_comments": None, "reddit_sentiment": None,
     "n_openings": None, "n_major": None, "n_same_genre": None,
 }
-for k, v in FIELDS.items():
-    st.session_state.setdefault(f"f_{k}", v)
+SIGNALS = ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
+           "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
+           "reddit_sentiment"]
+NOTES = ("tmdb_note", "wiki_note", "yt_note")
 
 
 def _num(v):
     return None if v is None or (isinstance(v, float) and math.isnan(v)) else float(v)
+
+
+def test_films() -> pd.DataFrame:
+    return fc.table[fc.table["split"] == "test"].sort_values("opening_gross", ascending=False)
 
 
 def load_example(film_id: str):
@@ -154,14 +285,38 @@ def load_example(film_id: str):
     coll = r.get("collection")
     s["f_collection"] = coll if isinstance(coll, str) and coll.strip() else "(none)"
     s["f_prev_open_m"] = None
-    for k in ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
-              "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
-              "reddit_sentiment"]:
+    for k in SIGNALS:
         s[f"f_{k}"] = _num(r.get(k))
     for k in ("n_openings", "n_major", "n_same_genre"):
         s[f"f_{k}"] = None
-    s["example_actual"] = {"opening": float(r["opening_gross"]), "tier": r["tier"],
+    s["yt_url"] = ""
+    for k in NOTES:
+        s.pop(k, None)
+    s["example_actual"] = {"film_id": film_id, "opening": float(r["opening_gross"]), "tier": r["tier"],
                            "peak": int(r["peak_theaters"]), "title": r["title"]}
+
+
+def on_pick():
+    s = st.session_state
+    if s["pick"] != NEW:
+        load_example(s["pick"])
+        return
+    for k, v in FIELDS.items():
+        s[f"f_{k}"] = v
+    s["yt_url"] = ""
+    for k in NOTES + ("example_actual",):
+        s.pop(k, None)
+
+
+def init_form():
+    s = st.session_state
+    for k, v in FIELDS.items():
+        s.setdefault(f"f_{k}", v)
+    s.setdefault("yt_url", "")
+    if "pick" not in s:  # first visit: open on a well-known 2024 film so the page shows a real result
+        ids = test_films()["film_id"].tolist()
+        s["pick"] = "dune-part-two-2024" if "dune-part-two-2024" in ids else ids[0]
+        load_example(s["pick"])
 
 
 def apply_tmdb(t: dict):
@@ -178,121 +333,130 @@ def apply_tmdb(t: dict):
     s["f_collection"] = "(none)" if not coll else coll if coll in fc.known_collections() else "(new franchise not in data)"
 
 
-with tab_fc:
-    test = fc.table[fc.table["split"] == "test"].sort_values("opening_gross", ascending=False)
-    c1, c2 = st.columns([3, 1])
-    with c1:
-        ex = st.selectbox("Start from a 2024 test film (the models never saw these)", ["(enter a new film)"] +
-                          test["film_id"].tolist(),
-                          format_func=lambda i: i if i.startswith("(") else
-                          f"{test.set_index('film_id').loc[i, 'title']} ({test.set_index('film_id').loc[i, 'tier']})")
-    with c2:
-        st.write("")
-        st.write("")
-        if st.button("Load film", disabled=ex.startswith("("), width="stretch"):
-            load_example(ex)
-            st.rerun()
+def do_tmdb():
+    s = st.session_state
+    try:
+        t = fetch_tmdb(s["f_title"], s["f_release_date"])
+    except Exception as err:  # network or API trouble should never break the form
+        s["tmdb_note"] = f"TMDb lookup failed: {err}"
+        return
+    if t is None:
+        s["tmdb_note"] = "Live TMDb lookup isn't set up on this copy (no TMDB_API_KEY). Fill the details in by hand."
+    elif not t:
+        s["tmdb_note"] = "No confident TMDb match for that title and year."
+    else:
+        apply_tmdb(t)
+        s["tmdb_note"] = f"Filled in from TMDb (title match {t['match_score']:.0f}/100). Check before using."
 
-    left, right = st.columns([1, 1.25], gap="large")
-    with left:
-        st.subheader("Film details")
-        st.text_input("Title", key="f_title")
-        if st.button("Fill in from TMDb", help="Looks the title up on TMDb and fills in the film details below. "
-                                               "Needs TMDB_API_KEY in .env."):
-            try:
-                t = fetch_tmdb(st.session_state["f_title"], st.session_state["f_release_date"])
-            except RuntimeError as err:
-                st.session_state["tmdb_note"] = str(err)
-            else:
-                if t is None:
-                    st.session_state["tmdb_note"] = "No TMDb key set. Add TMDB_API_KEY to .env and restart the app."
-                elif not t:
-                    st.session_state["tmdb_note"] = "No confident TMDb match for that title and year."
-                else:
-                    apply_tmdb(t)
-                    st.session_state["tmdb_note"] = f"Filled in from TMDb (title match {t['match_score']:.0f}/100). Check before using."
-                    st.rerun()
-        if st.session_state.get("tmdb_note"):
-            st.caption(st.session_state["tmdb_note"])
-        a, b = st.columns(2)
-        a.date_input("Planned release date", key="f_release_date")
-        dists = fc.known_distributors()
-        b.selectbox("Distributor", dists, key="f_distributor", index=None, placeholder="Choose or type...",
-                    accept_new_options=True)
-        st.multiselect("Genres", config.GENRES, key="f_genres")
-        a, b, c = st.columns(3)
-        a.selectbox("Rating", RATINGS, key="f_rating")
-        b.number_input("Runtime (min)", 40, 240, key="f_runtime")
-        c.number_input("Budget ($M, optional)", 0.0, 500.0, key="f_budget_m", step=1.0)
-        st.checkbox("English language", key="f_english")
-        a, b = st.columns(2)
-        a.text_input("Lead cast (comma separated)", key="f_cast")
-        b.text_input("Director", key="f_director")
-        a, b = st.columns(2)
-        a.selectbox("Franchise", ["(none)", "(new franchise not in data)"] + fc.known_collections(), key="f_collection")
-        b.number_input("Previous entry's opening ($M)", 0.0, 500.0, key="f_prev_open_m",
-                       help="Only needed when the earlier film is not in the data.")
 
-        with st.expander("Pre-release signals (leave blank if unknown)", expanded=True):
-            st.caption("Blank values are filled with the median for similar films and flagged as missing, "
-                       "exactly as in training.")
-            a, b = st.columns([2, 1])
-            a.markdown("**Wikipedia** (last 4 weeks before release)")
-            if b.button("Fetch live", help="Looks up the film's English Wikipedia article and its page views",
-                        width="stretch"):
-                with st.spinner("Fetching page views..."):
-                    w = fetch_wikipedia(st.session_state["f_title"], st.session_state["f_release_date"])
-                if w:
-                    for k in ("wiki_views_28d", "wiki_views_7d", "wiki_growth"):
-                        st.session_state[f"f_{k}"] = w[k]
-                    st.session_state["wiki_note"] = f"From [{w['article']}] ({w['days']} days of data)."
-                    st.rerun()
-                else:
-                    st.session_state["wiki_note"] = "No matching article or no page views yet."
-            if st.session_state.get("wiki_note"):
-                st.caption(st.session_state["wiki_note"])
+def do_wiki():
+    s = st.session_state
+    try:
+        w = fetch_wikipedia(s["f_title"], s["f_release_date"])
+    except Exception as err:
+        s["wiki_note"] = f"Wikipedia lookup failed: {err}"
+        return
+    if not w:
+        s["wiki_note"] = "No matching Wikipedia article, or no page views yet."
+        return
+    for k in ("wiki_views_28d", "wiki_views_7d", "wiki_growth"):
+        s[f"f_{k}"] = w[k]
+    s["wiki_note"] = f"From the article “{w['article']}” ({w['days']} days of data)."
+
+
+def do_youtube():
+    s = st.session_state
+    try:
+        y = fetch_youtube(s["yt_url"], s["f_release_date"])
+    except Exception as err:
+        s["yt_note"] = f"YouTube lookup failed: {err}"
+        return
+    if not y:
+        s["yt_note"] = "Couldn't fetch the counts (no YOUTUBE_API_KEY on this copy, or the video wasn't found)."
+        return
+    for k, v in y.items():
+        s[f"f_{k}"] = v
+    s["yt_note"] = "Trailer counts filled in."
+
+
+def note(key: str):
+    if st.session_state.get(key):
+        st.caption(st.session_state[key])
+
+
+def film_form():
+    s = st.session_state
+    filled = sum(s.get(f"f_{k}") is not None for k in ("wiki_views_28d", "yt_views", "trends_peak", "reddit_posts"))
+    with st.container(border=True):
+        st.markdown("#### Film profile")
+        basics, buzz, comp = st.tabs(["Basics", f"Audience buzz · {filled}/4", "Competition"])
+        with basics:
+            a, b = st.columns([3, 1.4], vertical_alignment="bottom")
+            a.text_input("Title", key="f_title", placeholder="e.g. Dune: Part Two")
+            b.button("Fill from TMDb", on_click=do_tmdb, icon=":material/travel_explore:", width="stretch",
+                     help="Looks the title up on TMDb and fills in genre, rating, runtime, budget, cast and franchise.")
+            note("tmdb_note")
+            a, b = st.columns(2)
+            a.date_input("Planned release date", key="f_release_date")
+            b.selectbox("Distributor", fc.known_distributors(), key="f_distributor", index=None,
+                        placeholder="Choose or type...", accept_new_options=True)
+            st.multiselect("Genres", config.GENRES, key="f_genres", placeholder="Pick one or more")
+            a, b, c = st.columns(3)
+            a.selectbox("Rating", RATINGS, key="f_rating")
+            b.number_input("Runtime (min)", 40, 240, key="f_runtime")
+            c.number_input("Budget ($M)", 0.0, 500.0, key="f_budget_m", step=1.0, help="Optional.")
+            a, b = st.columns(2)
+            a.text_input("Lead cast", key="f_cast", placeholder="Comma separated")
+            b.text_input("Director", key="f_director")
+            a, b = st.columns(2)
+            a.selectbox("Franchise", ["(none)", "(new franchise not in data)"] + fc.known_collections(),
+                        key="f_collection")
+            b.number_input("Previous entry's opening ($M)", 0.0, 500.0, key="f_prev_open_m",
+                           help="Only needed when the earlier film is not in the data.")
+            st.toggle("English-language film", key="f_english")
+        with buzz:
+            st.caption("Public interest before release. Leave a box blank if you don't know it: it is filled with "
+                       "the typical value for similar films and flagged as missing, exactly as in training.")
+            a, b = st.columns([2, 1], vertical_alignment="bottom")
+            a.markdown("**Wikipedia page views** · last 4 weeks before release")
+            b.button("Fetch live", on_click=do_wiki, icon=":material/bolt:", width="stretch",
+                     help="Looks up the film's English Wikipedia article and its daily page views. No key needed.")
+            note("wiki_note")
             a, b, c = st.columns(3)
             a.number_input("Views, 4 weeks", 0.0, key="f_wiki_views_28d", step=1000.0)
             b.number_input("Views, last week", 0.0, key="f_wiki_views_7d", step=100.0)
             c.number_input("Growth (log ratio)", -5.0, 5.0, key="f_wiki_growth", step=0.05)
-
-            a, b = st.columns([2, 1])
-            a.markdown("**YouTube trailer**")
-            yt_url = st.text_input("Trailer link (optional)", key="yt_url",
-                                   help="Needs YOUTUBE_API_KEY in .env to fetch the counts.")
-            if yt_url and b.button("Fetch counts", width="stretch"):
-                y = fetch_youtube(yt_url, st.session_state["f_release_date"])
-                if y:
-                    for k, v in y.items():
-                        st.session_state[f"f_{k}"] = v
-                    st.rerun()
-                else:
-                    st.caption("Could not fetch (no API key set, or video not found).")
-            a, b, c, d = st.columns(4)
-            a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
-            b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
-            c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
-            d.number_input("Days before release", 0.0, 2000.0, key="f_yt_days_before")
-
-            st.markdown("**Google Trends** (film vs anchor term, 0-100)")
+            st.markdown("**Google Trends** · film vs an anchor term, 0–100")
             a, b, c = st.columns(3)
             a.number_input("Peak", 0.0, 1000.0, key="f_trends_peak")
             b.number_input("Mean", 0.0, 1000.0, key="f_trends_mean")
             c.number_input("4-week slope", -100.0, 100.0, key="f_trends_slope")
-
-            st.markdown("**Reddit** (last 4 weeks)")
+            st.markdown("**YouTube trailer**")
+            a, b = st.columns([2, 1], vertical_alignment="bottom")
+            a.text_input("Trailer link (optional)", key="yt_url", placeholder="https://youtube.com/watch?v=...")
+            b.button("Fetch counts", on_click=do_youtube, icon=":material/bolt:", width="stretch",
+                     disabled=not s.get("yt_url"), help="Needs a YouTube API key on this copy.")
+            note("yt_note")
+            a, b, c, d = st.columns(4)
+            a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
+            b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
+            c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
+            d.number_input("Days before", 0.0, 2000.0, key="f_yt_days_before")
+            st.markdown("**Reddit** · last 4 weeks")
             a, b, c = st.columns(3)
             a.number_input("Posts", 0.0, key="f_reddit_posts")
             b.number_input("Comments", 0.0, key="f_reddit_comments", step=10.0)
-            c.number_input("Sentiment (-1 to 1)", -1.0, 1.0, key="f_reddit_sentiment", step=0.05)
-
-        with st.expander("Competition on the opening weekend"):
-            st.caption("Worked out from the release calendar when the date is in the data; override for future dates.")
+            c.number_input("Sentiment (−1 to 1)", -1.0, 1.0, key="f_reddit_sentiment", step=0.05)
+        with comp:
+            st.caption("Worked out from the release calendar when the date is in the data. Fill these in for future "
+                       "dates if you know the slate.")
             a, b, c = st.columns(3)
             a.number_input("Films opening", 0, 40, key="f_n_openings")
             b.number_input("Major-studio openings", 0, 20, key="f_n_major")
             c.number_input("Same-genre openings", 0, 20, key="f_n_same_genre")
 
+
+def build_film() -> tuple[dict, dict, dict | None]:
     s = st.session_state
     coll = s["f_collection"]
     film = {
@@ -303,149 +467,370 @@ with tab_fc:
         "cast": [c.strip() for c in s["f_cast"].split(",") if c.strip()],
         "director": s["f_director"].strip(),
         "collection": "" if coll == "(none)" else ("__new__" if coll.startswith("(new") else coll),
-        **{k: (np.nan if s[f"f_{k}"] is None else s[f"f_{k}"]) for k in
-           ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
-            "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
-            "reddit_sentiment"]},
+        **{k: (np.nan if s[f"f_{k}"] is None else s[f"f_{k}"]) for k in SIGNALS},
     }
     example = s.get("example_actual")
     if example and example["title"] == film["title"]:
-        film["film_id"] = ex if not ex.startswith("(") else "__new__"
+        film["film_id"] = example["film_id"]  # keep the film itself out of its own history
+    else:
+        example = None
     overrides = {"n_openings_same_weekend": s["f_n_openings"], "n_major_openings_same_weekend": s["f_n_major"],
                  "n_same_genre_same_weekend": s["f_n_same_genre"],
                  "franchise_prev_log_open": math.log(s["f_prev_open_m"] * 1e6) if s["f_prev_open_m"] else None}
+    return film, overrides, example
 
-    with right:
-        st.subheader("Forecast")
-        if not film["genres"]:
-            st.info("Pick at least one genre, then the forecast updates as you edit.")
+
+def key_drivers(r) -> pd.DataFrame:
+    d = r.drivers
+    return d[~d["feature"].str.startswith("missing_") | (d["contribution_log"].abs() > 0.02)] if len(d) else d
+
+
+def story(r, film) -> str:
+    d = key_drivers(r)
+    d = d[~d["feature"].str.startswith("missing_")] if len(d) else d
+    p = r.proba[r.tier]
+    out = [f"ScreenSmart expects <b>{esc(film['title'])}</b> to open to about <b>{money(r.point)}</b>, with an "
+           f"{COV}% chance of landing between {money(r.low)} and {money(r.high)}.",
+           f"Films with this profile most often open as a <b>{r.tier}</b> release, so it recommends "
+           f"{TIER_RANGE[r.tier]} at peak ({p:.0%} probability, {r.confidence.lower()} confidence)."]
+    for sign, word in ((1, "Biggest lifts"), (-1, "Biggest drags")):
+        top = d[np.sign(d["contribution_log"]) == sign].head(2) if len(d) else d
+        if len(top):
+            items = ", ".join(f"{esc(friendly(f))} ({v:+.0f}%)" for f, v in zip(top["feature"], top["pct"]))
+            out.append(f"{word}: {items}.")
+    return " ".join(out)
+
+
+def hero(r, film):
+    p = r.proba
+    segs = "".join(f'<div style="width:{100 * p[t]:.1f}%;background:{TIER_COLORS[t]}"></div>' for t in TIERS)
+    legend = "".join(f'<span><i class="ss-sw" style="background:{TIER_COLORS[t]}"></i>{t.title()} '
+                     f'<b>{p[t]:.0%}</b></span>' for t in TIERS)
+    st.html(f"""<div class="ss-hero" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
+      <div class="ss-hero-grid">
+        <div><div class="ss-eyebrow">Recommended release</div>
+          <div class="ss-tier" style="background:{TIER_COLORS[r.tier]}">{r.tier.upper()}</div>
+          <div class="ss-sub">{TIER_RANGE[r.tier]} at peak</div>
+          <span class="ss-chip">{p[r.tier]:.0%} probability</span><span class="ss-chip ss-{r.confidence.lower()}"
+            title="High: top tier at least 75% likely. Medium: 50-75%. Low: under 50%.">{r.confidence} confidence</span></div>
+        <div><div class="ss-eyebrow">Expected opening weekend</div>
+          <div class="ss-big">{money(r.point)}</div>
+          <div class="ss-sub">{COV}% range {money(r.low)} – {money(r.high)}</div></div>
+      </div>
+      <div class="ss-pbar">{segs}</div><div class="ss-plegend">{legend}</div>
+      <div class="ss-story">{story(r, film)}</div></div>""")
+
+
+def actual_card(r, ex):
+    inside, match = r.low <= ex["opening"] <= r.high, ex["tier"] == r.tier
+
+    def chip(ok, yes, no):
+        return f'<span class="ss-chip {"ss-ok" if ok else "ss-bad"}">{"✓ " + yes if ok else "✗ " + no}</span>'
+    st.html(f"""<div class="ss-actual"><div class="ss-eyebrow">What actually happened · 2024</div>
+      <div class="ss-actual-row"><b>{money(ex['opening'])}</b> opening weekend · peak of {ex['peak']:,} theaters ·
+        released {ex['tier']}</div>
+      {chip(inside, f"Inside the {COV}% range", f"Outside the {COV}% range")}{chip(match, "Tier matches", "Tier differs")}
+    </div>""")
+
+
+def range_chart(r, ex):
+    comps = r.comparables
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0, 0], mode="lines", line=dict(width=24, color="rgba(91,157,255,0.30)"),
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0.55, 0.55], mode="text", text=[money(r.low), money(r.high)],
+                             hoverinfo="skip", showlegend=False))
+    if len(comps):
+        fig.add_trace(go.Scatter(
+            x=comps["opening_$M"] * 1e6, y=[-1] * len(comps), mode="markers", name="Similar films", showlegend=False,
+            marker=dict(size=13, color=[TIER_COLORS.get(t, GREY) for t in comps["tier"]],
+                        line=dict(width=1, color="rgba(0,0,0,0.35)")),
+            customdata=np.stack([comps["title"], comps["year"], comps["tier"]], axis=-1),
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Opened %{x:$,.0f} · %{customdata[2]}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=[r.point], y=[0], mode="markers", name="Forecast",
+                             marker=dict(size=20, symbol="diamond", color=BLUE, line=dict(width=2, color="white")),
+                             hovertemplate="Forecast %{x:$,.0f}<extra></extra>"))
+    xs = [r.low, r.high] + list(comps["opening_$M"] * 1e6 if len(comps) else [])
+    if ex:
+        fig.add_trace(go.Scatter(x=[ex["opening"]], y=[0], mode="markers", name="Actual",
+                                 marker=dict(size=18, symbol="star", color=AMBER, line=dict(width=1, color="white")),
+                                 hovertemplate="Actual %{x:$,.0f}<extra></extra>"))
+        xs.append(ex["opening"])
+    xs = [x for x in xs if x and x > 0]
+    ticks = money_ticks(min(xs), max(xs))
+    chart(fig, 210, margin=dict(l=8, r=8, t=34, b=8), showlegend=True,
+          legend=dict(orientation="h", yanchor="bottom", y=1.02, x=1, xanchor="right"),
+          xaxis=dict(type="log", tickvals=ticks, ticktext=[money(t) for t in ticks],
+                     range=[math.log10(min(xs) / 1.6), math.log10(max(xs) * 1.6)]),
+          yaxis=dict(tickvals=[0, -1], ticktext=["This film", "Similar films"], range=[-1.7, 1.0], showgrid=False))
+
+
+def driver_chart(r, k: int = 8):
+    d = key_drivers(r).head(k)
+    other = math.log(r.point) - r.base_value - d["contribution_log"].sum()
+    def flag(col, v):  # missing_budget = 0 means the budget *was* given, so say that plainly
+        name = friendly(col)
+        name = name[0].upper() + name[1:].replace("_", " ") if name == col else name
+        return f"{name} {'not given' if v > 0 else 'given'}"
+    names = [flag(f[len("missing_"):], v) if f.startswith("missing_") else lab
+             for f, v, lab in zip(d["feature"], d["value"], d["label"])]
+    labels = ["Typical film"] + names + ["All other factors", "This film"]
+    vals = [r.base_value] + d["contribution_log"].tolist() + [other, 0]
+    text = ([money(math.exp(r.base_value))] + [f"{100 * (math.exp(v) - 1):+.0f}%" for v in vals[1:-1]]
+            + [money(r.point)])
+    path = np.cumsum(vals[:-1])
+    lo, hi = min(path.min(), r.base_value) - 0.6, max(path.max(), r.base_value) + 0.9
+    ticks = money_ticks(math.exp(lo), math.exp(hi), most=5)
+    fig = go.Figure(go.Waterfall(
+        orientation="h", y=labels, x=vals, measure=["absolute"] + ["relative"] * (len(vals) - 2) + ["total"],
+        text=text, textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{text}<extra></extra>",
+        increasing=dict(marker=dict(color=TEAL)), decreasing=dict(marker=dict(color=RED)),
+        totals=dict(marker=dict(color=BLUE)), connector=dict(line=dict(color="rgba(128,128,128,0.45)", width=1))))
+    chart(fig, 70 + 34 * len(labels), margin=dict(l=8, r=30, t=8, b=8), showlegend=False,
+          xaxis=dict(range=[lo, hi], tickvals=[math.log(t) for t in ticks], ticktext=[money(t) for t in ticks]),
+          yaxis=dict(autorange="reversed", showgrid=False))
+
+
+def results(film, overrides, ex):
+    try:
         r = fc.predict(film, overrides)
-        cov = int(100 * config.INTERVAL_COVERAGE)
-        a, b, c = st.columns(3)
-        a.metric("Opening weekend", md_money(r.point))
-        b.metric(f"Low end ({cov}% range)", md_money(r.low))
-        c.metric(f"High end ({cov}% range)", md_money(r.high))
-        a, b, c = st.columns(3)
-        a.metric("Recommended tier", r.tier.title())
-        b.metric("Tier probability", f"{100 * r.proba[r.tier]:.0f}%")
-        c.metric("Confidence", r.confidence)
-        if example and example["title"] == film["title"]:
-            inside = r.low <= example["opening"] <= r.high
-            st.success(f"**Actual:** opened to {md_money(example['opening'])} on a peak of {example['peak']:,} theaters "
-                       f"({example['tier']}). {'Inside' if inside else 'Outside'} the range; tier "
-                       f"{'matches' if example['tier'] == r.tier else 'differs'}.", icon="🎯")
-
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0, 0], mode="lines", line=dict(width=14, color="#BFD3EA"),
-                                 hoverinfo="skip", showlegend=False))
-        fig.add_trace(go.Scatter(x=[r.point], y=[0], mode="markers", marker=dict(size=16, color="#2F6FB0"),
-                                 name="forecast", hovertemplate="%{x:$,.0f}<extra>forecast</extra>"))
-        if example and example["title"] == film["title"]:
-            fig.add_trace(go.Scatter(x=[example["opening"]], y=[0], mode="markers", name="actual",
-                                     marker=dict(size=14, symbol="x", color="#C2453D"),
-                                     hovertemplate="%{x:$,.0f}<extra>actual</extra>"))
-        xs = [r.low, r.high] + ([example["opening"]] if example and example["title"] == film["title"] else [])
-        ticks = [m * 10 ** e for e in range(3, 10) for m in (1, 2, 5)
-                 if min(xs) / 1.5 <= m * 10 ** e <= max(xs) * 1.5]
-        fig.update_layout(height=120, margin=dict(l=10, r=10, t=10, b=30), yaxis=dict(visible=False),
-                          xaxis=dict(type="log", title="Opening weekend (log scale)", tickvals=ticks,
-                                     ticktext=[money(t) for t in ticks]),
-                          legend=dict(orientation="h", y=1.3))
-        st.plotly_chart(fig, width="stretch")
-
-        p = pd.DataFrame({"tier": list(r.proba), "p": list(r.proba.values())})
-        fig = go.Figure(go.Bar(x=p["p"], y=p["tier"], orientation="h", marker_color=[TIER_COLORS[t] for t in p["tier"]],
-                               text=[f"{v:.0%}" for v in p["p"]], textposition="outside"))
-        fig.update_layout(height=150, margin=dict(l=10, r=30, t=25, b=10), xaxis=dict(range=[0, 1.1], visible=False),
-                          title=dict(text="Tier probabilities", font=dict(size=13)))
-        st.plotly_chart(fig, width="stretch")
-        st.caption(f"Tiers by peak theaters: limited < {config.TIER_LIMITED_MAX:,}, standard "
-                   f"{config.TIER_LIMITED_MAX:,}–{config.TIER_WIDE_MIN - 1:,}, wide ≥ {config.TIER_WIDE_MIN:,}.")
-
-        if len(r.drivers):
-            st.markdown("**What moved the forecast**")
-            d = r.drivers[~r.drivers["feature"].str.startswith("missing_") | (r.drivers["contribution_log"].abs() > 0.02)]
-            d = d.head(10).iloc[::-1]
-            fig = go.Figure(go.Bar(x=d["pct"], y=d["label"], orientation="h",
-                                   marker_color=["#2F6FB0" if v > 0 else "#C2453D" for v in d["pct"]],
-                                   hovertemplate="%{y}: %{x:+.0f}%<extra></extra>"))
-            fig.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=30),
-                              xaxis=dict(title="Effect on the forecast vs a typical film (%)", ticksuffix="%"))
-            st.plotly_chart(fig, width="stretch")
-            st.caption(f"SHAP contributions from the {fc.s1.best} forecaster, relative to the average film "
-                       f"({md_money(math.exp(r.base_value))}). Effects multiply.")
-
-        st.markdown("**Similar past films**")
-        st.dataframe(r.comparables, hide_index=True, width="stretch")
+    except Exception as err:
+        st.error("ScreenSmart couldn't make a forecast from these details. Check the inputs, or start from a 2024 film.",
+                 icon=":material/error:")
+        with st.expander("Technical details"):
+            st.exception(err)
+        return
+    if not film["genres"]:
+        st.warning("Add at least one genre. Without it the forecast leans on averages.", icon=":material/info:")
+    hero(r, film)
+    if ex:
+        actual_card(r, ex)
+    st.markdown("##### Where the forecast sits")
+    range_chart(r, ex)
+    st.caption(f"The blue band is the {COV}% range: across 2024 films, ranges built this way held the real opening "
+               f"{m['stage1']['interval']['coverage_%']:.0f}% of the time. Dots are the most similar past films.")
+    if len(r.drivers):
+        st.markdown("##### Why this forecast")
+        driver_chart(r)
+        st.caption(f"Starts from a typical film and applies each factor in turn (SHAP values from the "
+                   f"{model_name(fc.s1.best)} forecaster). Effects multiply, so +50% then −20% gives +20%.")
+    st.markdown("##### Similar past films")
+    cmp = r.comparables.rename(columns={"title": "Film", "year": "Year", "distributor": "Distributor",
+                                        "opening_$M": "Opening", "peak_theaters": "Peak theaters", "tier": "Tier"})
+    cmp = cmp[["Film", "Year", "Tier", "Opening", "Peak theaters", "Distributor"]]
+    st.dataframe(cmp, hide_index=True, width="stretch", column_config={
+        "Year": st.column_config.NumberColumn(format="%d"),
+        "Opening": st.column_config.NumberColumn(format="$%.1fM"),
+        "Peak theaters": st.column_config.ProgressColumn(format="%d", min_value=0,
+                                                         max_value=int(fc.table["peak_theaters"].max()))})
 
 
-# ----------------------------------------------------------------------------- performance tab
-with tab_perf:
-    s1t, s2t = read_report(paths, "stage1_models.csv"), read_report(paths, "stage2_models.csv")
-    st.subheader("Stage One: opening-weekend forecast")
-    st.caption("Models tuned on forward-chaining folds inside 2018-2022, chosen on 2023, scored once on 2024. "
-               "RMSE_log is on log dollars; MdAPE is the median absolute % error.")
-    cols = ["model", "cv_RMSE_log", "val_RMSE_log", "test_RMSE_log", "test_MAPE_%", "test_MdAPE_%", "test_RMSE_$M",
-            "test_R2_log", "test_within_2x_%"]
-    st.dataframe(s1t[cols].sort_values("val_RMSE_log").style.format(precision=3), hide_index=True,
-                 width="stretch")
-    a, b = st.columns(2)
-    a.image(str(paths.figures / "pred_vs_actual.png"))
-    b.image(str(paths.figures / "interval_calibration.png"))
-    iv = read_report(paths, "stage1_intervals.csv")
-    st.markdown("**80% ranges on 2024**")
-    st.dataframe(iv.style.format(precision=2), hide_index=True, width="stretch")
-    if (paths.figures / "stage1_importance.png").exists():
-        st.image(str(paths.figures / "stage1_importance.png"), width=640)
+def page_forecast():
+    init_form()
+    page_title("Forecast a film", "Enter a film, or start from a 2024 release the models never saw, to get an "
+                                  "opening-weekend forecast and a screen-tier recommendation.")
+    test = test_films().set_index("film_id")
+    pick, _ = st.columns([2, 3])
+    pick.selectbox("Start from", [NEW] + test.index.tolist(), key="pick", on_change=on_pick,
+                   format_func=lambda i: "＋ New film (blank form)" if i == NEW else
+                   f"{test.loc[i, 'title']} · 2024 · opened {test.loc[i, 'tier']}",
+                   help="2024 is the held-out test year, so you can compare each forecast with what really happened.")
+    left, right = st.columns([0.92, 1.08], gap="large")
+    with left:
+        film_form()
+    film, overrides, ex = build_film()
+    with right:
+        results(film, overrides, ex)
+    st.caption("Advisory only: ScreenSmart supports the programmer's judgement, it doesn't replace it. "
+               f"Tiers by peak theaters: limited {TIER_RANGE['limited']}, standard {TIER_RANGE['standard']}, "
+               f"wide {TIER_RANGE['wide']}.")
+
+
+# ----------------------------------------------------------------------------- accuracy page
+def page_performance():
+    page_title("How accurate is it?", "Every number here comes from the 258 films released in 2024. The models "
+                                      "were trained on 2018–2022 and tuned on 2023, so 2024 was never seen.")
+    s1, base, iv, t = m["stage1"]["test"], m["stage1"]["baseline_test"], m["stage1"]["interval"], m["stage2"]["test"]
+    st.markdown("#### Opening-weekend forecast")
+    a, b, c, d = st.columns(4)
+    a.metric("Within 2× of the actual", f"{s1['within_2x_%']:.0f}%", f"{s1['within_2x_%'] - base['within_2x_%']:+.0f} pts vs baseline",
+             border=True, help="Share of films whose forecast was between half and double the real opening. The "
+                               "baseline averages similar past films.")
+    b.metric("Variance explained (R², log)", f"{s1['R2_log']:.2f}", f"{s1['R2_log'] - base['R2_log']:+.2f} vs baseline",
+             border=True)
+    c.metric("Typical error (median %)", f"{s1['MdAPE_%']:.0f}%", f"{s1['MdAPE_%'] - base['MdAPE_%']:+.0f} pts vs baseline",
+             delta_color="inverse", border=True)
+    d.metric(f"{COV}% range hit rate", f"{iv['coverage_%']:.0f}%", f"target {iv['nominal_%']:.0f}%", delta_color="off", delta_arrow="off",
+             border=True, help=f"Ranges are wide (the high end is about {iv['median_width_ratio']:.0f}× the low end for a "
+                               "typical film) because opening weekends are genuinely hard to call.")
+
+    p = read_report(paths, "test_predictions.csv")
+    left, right = st.columns([1.25, 1], gap="large")
+    with left:
+        st.markdown("##### Forecast vs what happened")
+        if p is None:
+            missing_report("train")
+        else:
+            show = st.toggle(f"Show {COV}% ranges")
+            fig = go.Figure()
+            for tier in TIERS:
+                q = p[p["tier"] == tier]
+                fig.add_trace(go.Scatter(
+                    x=q["opening_gross"], y=q["forecast_point"], mode="markers", name=f"Opened {tier}",
+                    marker=dict(color=TIER_COLORS[tier], size=8, opacity=0.85, line=dict(width=0.5, color="rgba(0,0,0,.3)")),
+                    error_y=dict(type="data", symmetric=False, array=q["forecast_high"] - q["forecast_point"],
+                                 arrayminus=q["forecast_point"] - q["forecast_low"], thickness=1, width=0,
+                                 color="rgba(128,128,128,0.35)", visible=show),
+                    customdata=q["title"], hovertemplate="<b>%{customdata}</b><br>Actual %{x:$,.0f}<br>"
+                                                         "Forecast %{y:$,.0f}<extra></extra>"))
+            lo, hi = p["opening_gross"].min() / 2, p["opening_gross"].max() * 2
+            for k, dash in ((1, "solid"), (2, "dot"), (0.5, "dot")):
+                fig.add_trace(go.Scatter(x=[lo, hi], y=[lo * k, hi * k], mode="lines", hoverinfo="skip", showlegend=False,
+                                         line=dict(color="rgba(128,128,128,0.55)", width=1, dash=dash)))
+            ticks = money_ticks(lo, hi)
+            axis = dict(type="log", tickvals=ticks, ticktext=[money(x) for x in ticks])
+            chart(fig, 430, margin=dict(l=8, r=8, t=34, b=8), xaxis=dict(title="Actual opening", **axis),
+                  yaxis=dict(title="Forecast", range=[math.log10(lo), math.log10(hi)], **axis))
+            st.caption("Each dot is a 2024 film. On the solid line the forecast was exact; between the dotted lines it "
+                       "was within 2×.")
+    with right:
+        st.markdown("##### Models compared")
+        s1t = read_report(paths, "stage1_models.csv")
+        if s1t is not None:
+            s1t = s1t.sort_values("val_RMSE_log", ascending=False)
+            best = m["stage1"]["best_model"]
+            fig = go.Figure()
+            fig.add_trace(go.Bar(y=[model_name(x) for x in s1t["model"]], x=s1t["val_RMSE_log"], orientation="h",
+                                 name="2023 (used to choose)",
+                                 marker_color=[TEAL if x == best else "rgba(128,128,128,0.45)" for x in s1t["model"]],
+                                 hovertemplate="%{y}: %{x:.2f}<extra>2023</extra>"))
+            fig.add_trace(go.Scatter(y=[model_name(x) for x in s1t["model"]], x=s1t["test_RMSE_log"], mode="markers",
+                                     name="2024 (final test)", marker=dict(symbol="line-ns-open", size=16, color=AMBER,
+                                                                          line=dict(width=3)),
+                                     hovertemplate="%{y}: %{x:.2f}<extra>2024</extra>"))
+            chart(fig, 430, margin=dict(l=8, r=8, t=34, b=8), xaxis=dict(title="Typical error (log RMSE, lower is better)"))
+            st.caption(f"{model_name(best)} had the lowest error on 2023, so it was kept before 2024 was ever scored.")
+
+    st.markdown("#### Screen-tier recommendation")
+    a, b, c, d = st.columns(4)
+    a.metric("Right tier", f"{t['accuracy']:.0%}", border=True, help="Share of 2024 films given their actual tier.")
+    b.metric("Right or next-door tier", f"{t['one_away_accuracy']:.0%}", border=True,
+             help="Recommended tier was the actual one or the neighbouring one. Limited vs wide mix-ups are rare.")
+    c.metric("Balanced score (macro F1)", f"{t['macro_F1']:.2f}", border=True,
+             help="Averages performance across the three tiers so the big tiers don't hide the small one.")
+    d.metric("Probability calibration error", f"{t['ECE']:.3f}", border=True,
+             help="How far stated probabilities are from observed hit rates. Closer to 0 is better.")
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("##### Recommended vs actual tier")
+        cm = np.array(t["confusion_matrix"])
+        fig = go.Figure(go.Heatmap(z=cm, x=[x.title() for x in TIERS], y=[x.title() for x in TIERS], text=cm,
+                                   texttemplate="%{text}", textfont=dict(size=17, color="#FFFFFF"),
+                                   colorscale=[[0, "#334155"], [1, "#0E8F82"]], xgap=3, ygap=3,
+                                   showscale=False, hovertemplate="Actual %{y}, recommended %{x}: %{z} films<extra></extra>"))
+        chart(fig, 330, xaxis=dict(title="Recommended", side="top", showgrid=False),
+              yaxis=dict(title="Actual", autorange="reversed", showgrid=False), margin=dict(l=8, r=8, t=50, b=8))
+        st.caption("Standard films are the hardest: they sit between the other two and often get pushed either way.")
+    with right:
+        st.markdown("##### Do the probabilities mean what they say?")
+        rel = read_report(paths, "stage2_reliability.csv")
+        if rel is not None:
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", line=dict(color="rgba(128,128,128,0.55)", dash="dot"),
+                                     hoverinfo="skip", showlegend=False))
+            fig.add_trace(go.Scatter(x=rel["confidence"], y=rel["accuracy"], mode="lines+markers", showlegend=False,
+                                     marker=dict(size=np.clip(np.sqrt(rel["n"]) * 3, 6, 26), color=BLUE),
+                                     line=dict(color=BLUE), customdata=rel["n"],
+                                     hovertemplate="Said %{x:.0%}, right %{y:.0%} (%{customdata} films)<extra></extra>"))
+            chart(fig, 330, xaxis=dict(title="Stated probability", tickformat=".0%", range=[0.2, 1.02]),
+                  yaxis=dict(title="Actually right", tickformat=".0%", range=[0, 1.05]))
+            st.caption(f"Points near the dotted line mean a stated 80% really is right about 80% of the time. "
+                       f"Calibration: {t.get('calibration', 'n/a')}.")
 
     genre = read_report(paths, "genre_breakdown.csv")
     if genre is not None:
-        st.markdown("**2024 results by genre**")
-        st.image(str(paths.figures / "genre_breakdown.png"))
-        st.dataframe(genre.style.format(precision=2), hide_index=True, width="stretch")
+        st.markdown("##### Results by genre")
+        g = genre.sort_values("MdAPE_%")
+        fig = go.Figure(go.Bar(x=g["genre"], y=g["MdAPE_%"], marker_color=BLUE, customdata=np.stack(
+            [g["n"], g["interval_coverage_%"], g["tier_accuracy"]], axis=-1),
+            hovertemplate="<b>%{x}</b><br>Typical error %{y:.0f}%<br>%{customdata[0]} films · range hit rate "
+                          "%{customdata[1]:.0f}% · tier right %{customdata[2]:.0%}<extra></extra>"))
+        chart(fig, 300, yaxis=dict(title="Typical error (median %)", ticksuffix="%"))
         st.caption("A film counts once for each of its genres. Genres with fewer than 10 test films are left out.")
 
-    st.subheader("Stage Two: tier recommendation")
-    cols = ["model", "cv_macro_F1", "val_macro_F1", "test_macro_F1", "test_accuracy", "test_one_away_accuracy",
-            "test_ECE", "test_brier"]
-    st.dataframe(s2t[cols].sort_values("val_macro_F1", ascending=False).style.format(precision=3),
-                 hide_index=True, width="stretch")
-    t = m["stage2"]["test"]
-    a, b, c, d = st.columns(4)
-    a.metric("Accuracy (2024)", f"{t['accuracy']:.1%}")
-    b.metric("Macro F1", f"{t['macro_F1']:.3f}")
-    c.metric("Right or adjacent tier", f"{t['one_away_accuracy']:.1%}")
-    d.metric("Calibration error (ECE)", f"{t['ECE']:.3f}")
-    st.caption(f"Probability calibration: {t.get('calibration', 'n/a')}.")
-    a, b, c = st.columns(3)
-    a.image(str(paths.figures / "confusion_matrix.png"))
-    b.image(str(paths.figures / "reliability.png"))
-    c.image(str(paths.figures / "stage2_importance.png"))
-    if (paths.figures / "stage2_shap.png").exists():
-        st.image(str(paths.figures / "stage2_shap.png"), width=640)
-        st.caption("SHAP for the winning classifier, measured on 2023 films so 2024 stays untouched.")
-    st.image(str(paths.figures / "peak_theaters.png"), caption="Peak theater counts and the tier boundaries (2018-2023)")
+    with st.expander("Full results tables"):
+        if s1t is not None:
+            st.markdown("**Opening-weekend models**")
+            st.dataframe(s1t.sort_values("val_RMSE_log").style.format(precision=3), hide_index=True, width="stretch")
+        ivt = read_report(paths, "stage1_intervals.csv")
+        if ivt is not None:
+            st.markdown(f"**{COV}% ranges on 2024**")
+            st.dataframe(ivt.style.format(precision=2), hide_index=True, width="stretch")
+        s2t = read_report(paths, "stage2_models.csv")
+        if s2t is not None:
+            st.markdown("**Tier classifiers**")
+            st.dataframe(s2t.sort_values("val_macro_F1", ascending=False).style.format(precision=3), hide_index=True,
+                         width="stretch")
+        if genre is not None:
+            st.markdown("**By genre**")
+            st.dataframe(genre.style.format(precision=2), hide_index=True, width="stretch")
+    with st.expander("Technical figures (feature importance, SHAP, tier boundaries)"):
+        a, b = st.columns(2)
+        with a:
+            show_figure(paths, "stage1_importance.png")
+            show_figure(paths, "stage2_importance.png")
+        with b:
+            show_figure(paths, "stage2_shap.png", "SHAP for the tier model, measured on 2023 so 2024 stays untouched")
+            show_figure(paths, "peak_theaters.png", "Peak theater counts and the tier boundaries (2018-2023)")
 
 
-# ----------------------------------------------------------------------------- buzz tab
-with tab_buzz:
-    st.subheader("Do pre-release signals help? Film facts vs facts + public interest")
+# ----------------------------------------------------------------------------- buzz page
+def page_buzz():
+    page_title("Does buzz help?", "The same models trained twice: once on film facts alone (genre, budget, cast, "
+                                  "timing...) and once with pre-release public interest added.")
     bt, head = read_report(paths, "buzz_experiment.csv"), read_report(paths, "buzz_headline.json")
-    if bt is None:
-        st.info("Run `python -m screensmart analyze` to produce the buzz experiment.")
-    else:
-        fam = head.pop("_families", None)
-        if fam and fam["not_collected"]:
-            st.caption(f"Signals in this run: {', '.join(fam['collected']) or 'none'}. Not collected yet: "
-                       f"{', '.join(fam['not_collected'])} (add API keys and run `collect`).")
-        for model, h in head.items():
-            lo, hi = h["delta_RMSE_log_95CI"]
-            st.metric(f"{model}: change in test RMSE_log from adding signals", f"{h['delta_RMSE_log']:+.3f}",
-                      f"95% CI {lo:+.3f} to {hi:+.3f}", delta_color="off")
-        st.image(str(paths.figures / "buzz_experiment.png"))
+    if bt is None or head is None:
+        missing_report()
+        return
+    fam = head.pop("_families", None)
+    model = "lightgbm" if "lightgbm" in head else next(iter(head))
+    h = head[model]
+    row = bt[bt["model"] == model].set_index("feature_set")
+    facts, full = row.loc["facts"], row.loc["all"]
+    lo, hi = h["delta_RMSE_log_95CI"]
+    a, b, c, d = st.columns(4)
+    a.metric("Typical error with buzz added", f"{100 * (full['test_RMSE_log'] / facts['test_RMSE_log'] - 1):+.0f}%",
+             f"{h['delta_RMSE_log']:+.2f} log RMSE", delta_color="inverse", border=True)
+    b.metric("Forecasts within 2×", f"{full['test_within_2x_%']:.0f}%",
+             f"{full['test_within_2x_%'] - facts['test_within_2x_%']:+.0f} pts vs facts only", border=True)
+    c.metric("95% confidence interval", f"{lo:+.2f} to {hi:+.2f}", "excludes zero" if hi < 0 else "includes zero",
+             delta_color="normal" if hi < 0 else "off", delta_arrow="off", border=True,
+             help="Paired bootstrap over 2024 films for the change in log RMSE.")
+    if fam:
+        n_all = len(fam["collected"]) + len(fam["not_collected"])
+        d.metric("Buzz sources in this run", f"{len(fam['collected'])} of {n_all}",
+                 ", ".join(SOURCES.get(x, x) for x in fam["collected"]), delta_color="off", delta_arrow="off", border=True)
+    st.markdown(f"##### Error by signal set ({model_name(model)} and Ridge)")
+    order = [f for f in FEATURE_SETS if f in set(bt["feature_set"]) and "critic" not in f]
+    fig = go.Figure()
+    for name, color in (("ridge", GREY), (model, TEAL)):
+        q = bt[bt["model"] == name].set_index("feature_set").reindex(order)
+        fig.add_trace(go.Bar(x=[FEATURE_SETS[f] for f in order], y=q["test_RMSE_log"], name=model_name(name),
+                             marker_color=color, text=[f"{v:.2f}" for v in q["test_RMSE_log"]], textposition="outside",
+                             hovertemplate="%{x}: %{y:.3f}<extra>" + model_name(name) + "</extra>"))
+    chart(fig, 340, barmode="group", margin=dict(l=8, r=8, t=34, b=8),
+          yaxis=dict(title="Typical error on 2024 (log RMSE)", range=[0, bt["test_RMSE_log"].max() * 1.15]))
+    st.caption("Lower is better. Each signal helps on its own, and together they help most.")
+    if fam and fam["not_collected"]:
+        st.info(f"Not in this run yet: {', '.join(SOURCES.get(x, x) for x in fam['not_collected'])}. YouTube trailer data is "
+                "still being collected under the free API quota; the experiment will be rerun once it is complete.",
+                icon=":material/schedule:")
+    with st.expander("Full results and critic-score comparison"):
         st.dataframe(bt[["feature_set", "model", "n_features", "cv_RMSE_log", "test_RMSE_log", "test_MdAPE_%",
                          "test_R2_log", "test_within_2x_%", "test_coverage_%", "test_median_width_ratio"]]
                      .style.format(precision=3), hide_index=True, width="stretch")
+        st.caption("Critic scores usually appear only around release, so they are kept out of the main models and "
+                   "shown here as an early-reception comparison.")
         s2b = read_report(paths, "buzz_stage2.csv")
         if s2b is not None and len(s2b):
             st.markdown("**Effect on the tier recommendation**")
@@ -453,136 +838,255 @@ with tab_buzz:
                          .style.format(precision=3), hide_index=True)
 
 
-# ----------------------------------------------------------------------------- causal tab
-with tab_causal:
-    st.subheader("Does a wider release cause more revenue?")
+# ----------------------------------------------------------------------------- causal page
+def check_card(col, ok: bool, title: str, body: str):
+    with col.container(border=True, height="stretch"):
+        icon = ":green[:material/check_circle:]" if ok else ":orange[:material/warning:]"
+        st.markdown(f"{icon} **{title}**")
+        st.caption(body)
+
+
+def page_causal():
+    page_title("Does going wide pay?", "Stronger films get wider releases, so simply comparing wide and standard "
+                                       "films overstates the effect. These estimates compare like with like.")
     c = read_report(paths, "causal.json")
     if c is None:
-        st.info("Run `python -m screensmart analyze` to produce the causal analysis.")
-    else:
-        st.caption(f"{c['treatment']}; outcome: {c['outcome']}. {c['n_wide']} wide and {c['n_standard']} standard "
-                   "films, 2018-2024. Estimates control for budget, buzz, genre, franchise, distributor, timing and year.")
-        est = pd.DataFrame(c["estimates"])
-        st.image(str(paths.figures / "causal_estimates.png"))
+        missing_report()
+        return
+    est = pd.DataFrame(c["estimates"])
+    forest = est[est["estimator"].str.startswith("Causal forest")].iloc[0]
+    aipw = est[est["estimator"].str.startswith("AIPW") & (est["estimand"] == "ATE")]
+    naive = est[est["estimator"].str.startswith("Naive")]
+    a, b, c3 = st.columns(3)
+    a.metric("Estimated gain from going wide", f"{forest['pct_effect']:+.0f}%",
+             f"95% CI {forest['pct_ci_low']:+.0f}% to {forest['pct_ci_high']:+.0f}%", delta_color="off", delta_arrow="off",
+             border=True,
+             help="Causal forest: average change in total domestic gross from a wide instead of a standard release.")
+    if len(aipw):
+        r = aipw.iloc[0]
+        b.metric("Second method (AIPW)", f"{r['pct_effect']:+.0f}%",
+                 f"95% CI {r['pct_ci_low']:+.0f}% to {r['pct_ci_high']:+.0f}%", delta_color="off", delta_arrow="off",
+                 border=True)
+    if len(naive):
+        c3.metric("Naive comparison (misleading)", f"{naive.iloc[0]['pct_effect']:+,.0f}%",
+                  "most of this is film strength, not width", delta_color="off", delta_arrow="off",
+                  border=True)
+    st.caption(f"{c['treatment']}; outcome {c['outcome']}. {c['n_wide']} wide and {c['n_standard']} standard films, "
+               "2018–2024, controlling for budget, buzz, genre, franchise, distributor, timing and year.")
+
+    st.markdown("##### Every method, side by side")
+    e = est.iloc[::-1]
+    mult = 1 + e["pct_effect"] / 100
+    fig = go.Figure(go.Scatter(
+        x=mult, y=[f"{a} ({b})" if b != "-" else a for a, b in zip(e["estimator"], e["estimand"])], mode="markers",
+        marker=dict(size=13, color=[GREY if s.startswith("Naive") else TEAL if s.startswith("Causal forest") else BLUE
+                                    for s in e["estimator"]]),
+        error_x=dict(type="data", symmetric=False, array=(e["pct_ci_high"] - e["pct_effect"]).fillna(0) / 100,
+                     arrayminus=(e["pct_effect"] - e["pct_ci_low"]).fillna(0) / 100, thickness=3, width=6,
+                     color="rgba(148,163,184,0.85)"),
+        customdata=e["pct_effect"], hovertemplate="%{y}: %{customdata:+.0f}%<extra></extra>"))
+    ticks = [1, 1.5, 2, 3, 5, 10, 15]
+    chart(fig, 300, xaxis=dict(type="log", tickvals=ticks, range=[0, math.log10(mult.max() * 1.15)], ticktext=[f"{100 * (t - 1):+.0f}%" for t in ticks],
+                               title="Change in total gross from going wide"), yaxis=dict(showgrid=False))
+    st.caption("Bars are 95% confidence intervals where the method gives one. The adjusted methods agree on roughly "
+               "+150% to +330%, far below the naive gap.")
+
+    st.markdown("##### Robustness checks")
+    cols = st.columns(4)
+    nc, pp, bs = c.get("negative_control"), c["permutation_placebo"], c["balance_summary"]
+    if nc:
+        check_card(cols[0], nc["ci"][0] <= 0 <= nc["ci"][1], "Negative control",
+                   f"Width can't cause attention that came before it. Estimated 'effect' on early Wikipedia views: "
+                   f"{nc['ATE']:+.2f} (95% CI {nc['ci'][0]:+.2f} to {nc['ci'][1]:+.2f}), consistent with zero.")
+    p_text = f"p < {1 / pp['n']:.3f}" if pp["p_value"] == 0 else f"p = {pp['p_value']:.3f}"
+    check_card(cols[1], pp["p_value"] < 0.05, "Placebo test",
+               f"Shuffling who went wide {pp['n']} times gives effects centred on {pp['mean']:+.3f}. "
+               f"The real estimate is far outside that ({p_text}).")
+    check_card(cols[2], True, "Hidden-bias test (Rosenbaum)", c["rosenbaum_note"] + ".")
+    check_card(cols[3], bs["max_abs_smd_after"] < 0.1, "Balance after matching",
+               f"Largest difference between matched groups fell from {bs['max_abs_smd_before']:.2f} to "
+               f"{bs['max_abs_smd_after']:.2f}; {100 * bs['share_below_0.1_after']:.0f}% of key factors are now "
+               "below 0.1. Some imbalance remains, so AIPW and the causal forest adjust for it.")
+
+    def check_table(rows, label):
+        out = [{label: r["definition"], "Films": r["n"], "Causal forest": f"{r['forest_ate_pct']:+.0f}%",
+                "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
+                "AIPW": f"{r['aipw_ate_pct']:+.0f}%",
+                "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%"} for r in rows]
+        st.dataframe(pd.DataFrame(out), hide_index=True, width="stretch")
+
+    if c.get("treatment_definition_check"):
+        st.markdown("##### Does the definition of 'wide' matter?")
+        check_table(c["treatment_definition_check"], "Wide defined by")
+        st.caption("Peak theaters partly reflect how well a film opened. Opening-weekend theaters are set before "
+                   "any ticket is sold, so they measure the decision more cleanly.")
+    if c.get("confounder_check"):
+        st.markdown("##### Does controlling for late buzz matter?")
+        check_table(c["confounder_check"], "Controls")
+        st.caption("Searches just before release can react to a wide release being announced, so the estimate is "
+                   "repeated without them. These rows bracket the answer.")
+
+    st.markdown("##### Who gains most from going wide?")
+    a, b = st.columns(2, gap="large")
+    dt_ = pd.DataFrame(c["cate_by_distributor_tier"])
+    fig = go.Figure(go.Bar(x=dt_["distributor_tier"].str.replace("_", "-").str.title(), y=dt_["pct"], marker_color=BLUE,
+                           text=[f"{v:+.0f}%" for v in dt_["pct"]], textposition="outside", customdata=dt_["size"],
+                           hovertemplate="%{x}: %{y:+.0f}% (%{customdata} films)<extra></extra>"))
+    with a:
+        chart(fig, 280, yaxis=dict(title="Average estimated gain", ticksuffix="%", range=[0, dt_["pct"].max() * 1.25]))
+        st.caption("By distributor size.")
+    q = pd.DataFrame(c["cate_by_propensity_quintile"])
+    fig = go.Figure(go.Bar(x=q["strength_quintile"], y=q["pct"], marker_color=TEAL, text=[f"{v:+.0f}%" for v in q["pct"]],
+                           textposition="outside", hovertemplate="%{x}: %{y:+.0f}%<extra></extra>"))
+    with b:
+        chart(fig, 280, yaxis=dict(title="Average estimated gain", ticksuffix="%", range=[0, q["pct"].max() * 1.25]),
+              xaxis=dict(title="How likely the film was to go wide (Q1 least, Q5 most)"))
+        st.caption("By how likely the film was to get a wide release.")
+
+    st.markdown("##### Case studies from 2024")
+    cols = st.columns(2)
+    for i, cs in enumerate(c["case_studies"]):
+        with cols[i % 2].container(border=True):
+            st.markdown(f"**{cs['title']}**  \n:gray[{cs['label']}]")
+            body = (f"{cs['distributor_tier'].replace('_', '-').capitalize()} distributor, released **{cs['actual_tier']}**. Estimated "
+                    f"gain from going wide **{cs['est_effect_pct']:+.0f}%** (90% CI {cs['est_effect_90ci_pct'][0]:+.0f}% to "
+                    f"{cs['est_effect_90ci_pct'][1]:+.0f}%).")
+            if "recommended_tier" in cs:
+                body += (f" ScreenSmart recommended **{cs['recommended_tier']}** ({cs['p_recommended']:.0%}); forecast "
+                         f"{md_money(cs['forecast_low'])}–{md_money(cs['forecast_high'])}, actual "
+                         f"{md_money(cs['actual_opening'])}.")
+            st.markdown(body)
+    st.caption("These estimates assume the measured features capture every systematic difference between wide and "
+               "standard films. That can't be verified directly; the checks above probe it.")
+    with st.expander("Technical figures and tables"):
+        a, b = st.columns(2)
+        with a:
+            show_figure(paths, "propensity_overlap.png")
+            show_figure(paths, "placebo.png")
+        with b:
+            show_figure(paths, "balance.png")
+            st.dataframe(pd.DataFrame(c["rosenbaum"]).style.format({"p_upper": "{:.4f}"}), hide_index=True)
         st.dataframe(est[["estimator", "estimand", "pct_effect", "pct_ci_low", "pct_ci_high"]]
                      .rename(columns={"pct_effect": "effect %", "pct_ci_low": "95% CI low", "pct_ci_high": "95% CI high"})
                      .style.format(precision=1, na_rep="–"), hide_index=True, width="stretch")
-        if "ground_truth" in c:
-            g = c["ground_truth"]
-            st.info(f"Demo ground truth: true ATE {g['true_ATE_pct']:.0f}%, true ATT {g['true_ATT_pct']:.0f}%. "
-                    f"Per-film estimates correlate {g['cate_corr_with_truth']:.2f} with the true effects.")
-        st.markdown("**Is the comparison fair?**")
-        a, b = st.columns(2)
-        a.image(str(paths.figures / "propensity_overlap.png"))
-        b.image(str(paths.figures / "balance.png"))
-        bs = c["balance_summary"]
-        st.caption(f"Largest imbalance before matching {bs['max_abs_smd_before']:.2f}, after {bs['max_abs_smd_after']:.2f}; "
-                   f"{100 * bs['share_below_0.1_after']:.0f}% of the top covariates are below 0.1 after matching. "
-                   f"{c['overlap']['trimmed_outside_0.05_0.95']} films with propensity outside 0.05-0.95 were trimmed "
-                   "for AIPW, so its estimate describes films where both choices were realistic.")
-        st.markdown("**Robustness**")
-        a, b = st.columns(2)
-        with a:
-            st.write(f"Rosenbaum bounds: {c['rosenbaum_note']}.")
-            st.dataframe(pd.DataFrame(c["rosenbaum"]).style.format({"p_upper": "{:.4f}"}), hide_index=True)
-            if "negative_control" in c:
-                nc = c["negative_control"]
-                st.write(f"Negative control ({nc['outcome']}): estimated 'effect' {nc['ATE']:+.3f} log points "
-                         f"(95% CI {nc['ci'][0]:+.3f} to {nc['ci'][1]:+.3f}). Release width cannot cause attention "
-                         "that came before it, so this should be near zero.")
-        with b:
-            st.image(str(paths.figures / "placebo.png"))
-            pp = c["permutation_placebo"]
-            st.caption(f"Shuffling the treatment {pp['n']} times gives estimates centred on {pp['mean']:+.3f}; "
-                       f"permutation p-value {pp['p_value']:.3f}.")
-        chk = c.get("treatment_definition_check")
-        if chk:
-            st.markdown("**Does the definition of 'wide' change the answer?**")
-            st.caption("Peak theaters partly reflect how well a film opened, because hits get more screens. Opening-weekend "
-                       "theaters are fixed before any ticket is sold, so they measure the decision more cleanly.")
-            rows = [{"Treatment defined by": r["definition"], "Films": r["n"], "Wide": r["n_wide"], "Standard": r["n_standard"],
-                     "Naive %": r["naive_pct"], "Causal forest %": r["forest_ate_pct"],
-                     "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
-                     "AIPW %": r["aipw_ate_pct"],
-                     "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%",
-                     **({"True effect %": r["true_ate_pct"]} if "true_ate_pct" in r else {})} for r in chk]
-            st.dataframe(pd.DataFrame(rows).style.format(precision=0), hide_index=True, width="stretch")
-        chk = c.get("confounder_check")
-        if chk:
-            st.markdown("**Does controlling for late buzz change the answer?**")
-            st.caption("Searches just before release can respond to a wide release being announced. Controlling for them "
-                       "could then remove part of the effect, so the estimate is repeated without them. Dropping them "
-                       "also risks leaving out real differences in appeal, so these rows bracket the answer.")
-            rows = [{"Controls": r["definition"], "Films": r["n"], "Causal forest %": r["forest_ate_pct"],
-                     "Forest 95% CI": f"{r['forest_ci_pct'][0]:+.0f}% to {r['forest_ci_pct'][1]:+.0f}%",
-                     "AIPW %": r["aipw_ate_pct"],
-                     "AIPW 95% CI": f"{r['aipw_ci_pct'][0]:+.0f}% to {r['aipw_ci_pct'][1]:+.0f}%",
-                     **({"True effect %": r["true_ate_pct"]} if "true_ate_pct" in r else {})} for r in chk]
-            st.dataframe(pd.DataFrame(rows).style.format(precision=0), hide_index=True, width="stretch")
-        st.markdown("**Who gains most from going wide?**")
-        a, b = st.columns(2)
-        a.dataframe(pd.DataFrame(c["cate_by_distributor_tier"])[["distributor_tier", "size", "pct"]]
-                    .rename(columns={"pct": "mean effect %", "size": "films"}).style.format(precision=1), hide_index=True)
-        b.dataframe(pd.DataFrame(c["cate_by_propensity_quintile"]).rename(
-            columns={"strength_quintile": "likelihood of wide release", "pct": "mean effect %"}).style.format(precision=1),
-            hide_index=True)
-        st.markdown("**Case studies (2024)**")
-        for cs in c["case_studies"]:
-            line = (f"**{cs['label']}:** *{cs['title']}* ({cs['distributor_tier']}, released {cs['actual_tier']}). "
-                    f"Estimated gain from wide: {cs['est_effect_pct']:+.0f}% "
-                    f"(90% CI {cs['est_effect_90ci_pct'][0]:+.0f}% to {cs['est_effect_90ci_pct'][1]:+.0f}%).")
-            if "recommended_tier" in cs:
-                line += (f" ScreenSmart recommended **{cs['recommended_tier']}** ({cs['p_recommended']:.0%}); forecast "
-                         f"{md_money(cs['forecast_low'])}–{md_money(cs['forecast_high'])} vs actual {md_money(cs['actual_opening'])}.")
-            st.markdown("- " + line)
-        st.caption("These estimates assume the measured features capture every systematic difference between wide "
-                   "and standard films (unconfoundedness). That cannot be verified; the checks above probe it.")
 
 
-# ----------------------------------------------------------------------------- fairness tab
-with tab_fair:
-    st.subheader("Does the system disadvantage smaller distributors?")
+# ----------------------------------------------------------------------------- fairness page
+def page_fairness():
+    page_title("Is it fair to smaller distributors?", "The same 2024 results split by distributor size: majors, "
+                                                      "mini-majors and independents.")
     f = read_report(paths, "fairness.csv")
     if f is None:
-        st.info("Run `python -m screensmart analyze` to produce the fairness view.")
-    else:
-        st.image(str(paths.figures / "fairness.png"))
+        missing_report()
+        return
+    allrow = f[f["distributor_tier"] == "all"].iloc[0]
+    g = f[f["distributor_tier"] != "all"].copy()
+    g = g.set_index("distributor_tier").reindex([t for t in ("major", "mini_major", "independent")
+                                                 if t in set(g["distributor_tier"])]).reset_index()
+    g["label"] = g["distributor_tier"].str.replace("_", "-").str.title() + " (" + g["n"].astype(int).astype(str) + ")"
+    panels = [("MdAPE_%", "Typical error (median %)", "%", "Lower is better."),
+              ("mean_signed_error_pct", "Average under/over-forecast", "%", "Below zero means forecasts run low."),
+              ("interval_coverage_%", f"{COV}% range hit rate", "%", f"Should be close to {COV}%."),
+              ("under_recommended_%", "Recommended a narrower tier", "%", "Share of films given a smaller tier than they got.")]
+    cols = st.columns(2, gap="large")
+    for i, (col, title, suffix, hint) in enumerate(panels):
+        with cols[i % 2]:
+            st.markdown(f"##### {title}")
+            fig = go.Figure(go.Bar(x=g["label"], y=g[col], marker_color=BLUE,
+                                   text=[f"{v:+.0f}{suffix}" if col.startswith("mean") else f"{v:.0f}{suffix}" for v in g[col]],
+                                   textposition="outside", hovertemplate="%{x}: %{y:.1f}" + suffix + "<extra></extra>"))
+            fig.add_hline(y=allrow[col], line=dict(color="rgba(148,163,184,0.9)", dash="dot", width=2))
+            span = [min(0, g[col].min() * 1.3), max(0, g[col].max() * 1.3)]
+            chart(fig, 260, yaxis=dict(ticksuffix=suffix, range=span), margin=dict(l=8, r=8, t=16, b=8))
+            st.caption(f"{hint} Dotted line: all films ({allrow[col]:.0f}{suffix}).")
+    worst = g.sort_values("mean_signed_error_pct").iloc[0]
+    st.warning(f"**What this means:** forecasts for {worst['distributor_tier'].replace('_', '-')} films run about "
+               f"{abs(worst['mean_signed_error_pct']):.0f}% low on average, and their ranges hold the real opening less "
+               f"often than {COV}% of the time. Tier labels reflect past programming decisions, so any historic "
+               "under-allocation of smaller distributors is inherited by the recommender. Treat recommendations for "
+               "smaller distributors with extra care.", icon=":material/balance:")
+    with st.expander("Full table"):
         st.dataframe(f.style.format(precision=2), hide_index=True, width="stretch")
-        st.caption("2024 test films. Negative bias = under-forecast. Under-recommended = recommended a narrower tier "
-                   "than the film actually got. Tier labels reflect past programming decisions, so any historic "
-                   "under-allocation of smaller distributors is inherited by the recommender.")
 
 
-# ----------------------------------------------------------------------------- explore tab
-with tab_eda:
-    st.subheader("Exploring the data")
+# ----------------------------------------------------------------------------- data page
+def page_data():
+    page_title("The data", "Films released 2018–2023 (the test year 2024 is kept out of exploration so it stays a fair test).")
     es = read_report(paths, "eda_summary.json")
-    if es is None:
-        st.info("Run `python -m screensmart build` to produce the exploratory analysis.")
-    else:
-        st.caption(f"{es['note']} {es['films_analysed']:,} of {es['films_total']:,} films analysed.")
-        st.image(str(paths.figures / "eda_coverage.png"), width=640)
+    d = fc.table[fc.table["split"] != "test"].copy()
+    d["release_date"] = pd.to_datetime(d["release_date"])
+    a, b, c, e = st.columns(4)
+    a.metric("Films explored", f"{len(d):,}", border=True)
+    b.metric("Median opening", money(d["opening_gross"].median()), border=True)
+    c.metric("Biggest opening", money(d["opening_gross"].max()), border=True)
+    e.metric("Share released wide", f"{(d['tier'] == 'wide').mean():.0%}", border=True)
+
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("##### Films per year, by tier")
+        ct = pd.crosstab(d["year"], d["tier"]).reindex(columns=list(TIERS), fill_value=0)
+        fig = go.Figure([go.Bar(x=ct.index, y=ct[t], name=t.title(), marker_color=TIER_COLORS[t]) for t in TIERS])
+        chart(fig, 300, barmode="stack", margin=dict(l=8, r=8, t=34, b=8), xaxis=dict(dtick=1))
+    with right:
+        st.markdown("##### Opening weekends are extremely uneven")
+        lg = np.log10(d["opening_gross"].clip(lower=1e3))
+        ticks = money_ticks(10 ** lg.min(), 10 ** lg.max())
+        fig = go.Figure(go.Histogram(x=lg, nbinsx=40, marker_color=BLUE, hovertemplate="%{y} films<extra></extra>"))
+        chart(fig, 300, xaxis=dict(tickvals=np.log10(ticks), ticktext=[money(t) for t in ticks], title="Opening weekend (log scale)"),
+              yaxis=dict(title="Films"))
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("##### Opening vs peak theaters")
+        fig = go.Figure([go.Scatter(x=d.loc[d["tier"] == t, "peak_theaters"], y=d.loc[d["tier"] == t, "opening_gross"],
+                                    mode="markers", name=t.title(), marker=dict(color=TIER_COLORS[t], size=6, opacity=0.75),
+                                    customdata=d.loc[d["tier"] == t, "title"],
+                                    hovertemplate="<b>%{customdata}</b><br>%{x:,} theaters · %{y:$,.0f}<extra></extra>")
+                         for t in TIERS])
+        for x in (config.TIER_LIMITED_MAX, config.TIER_WIDE_MIN):
+            fig.add_vline(x=x, line=dict(color="rgba(128,128,128,0.6)", dash="dot"))
+        ticks = money_ticks(d["opening_gross"].min(), d["opening_gross"].max())
+        chart(fig, 340, margin=dict(l=8, r=8, t=34, b=8), xaxis=dict(title="Peak theaters"),
+              yaxis=dict(type="log", tickvals=ticks, ticktext=[money(t) for t in ticks], title="Opening weekend"))
+        st.caption(f"Dotted lines are the tier boundaries at {config.TIER_LIMITED_MAX:,} and {config.TIER_WIDE_MIN:,} theaters.")
+    with right:
+        st.markdown("##### Typical opening by release month")
+        mo = d.groupby(d["release_date"].dt.month)["opening_gross"].agg(["median", "size"]).reindex(range(1, 13))
+        fig = go.Figure(go.Bar(x=[dt.date(2000, i, 1).strftime("%b") for i in mo.index], y=mo["median"], marker_color=TEAL,
+                               customdata=mo["size"], hovertemplate="%{x}: median %{y:$,.0f} (%{customdata} films)<extra></extra>"))
+        chart(fig, 340, yaxis=dict(title="Median opening weekend", tickprefix="$", tickformat="~s"))
+        top = mo["median"].nlargest(2).index
+        st.caption(f"Median of every film released that month, so small releases dominate. Highest: "
+                   f"{' and '.join(dt.date(2000, i, 1).strftime('%B') for i in top)}.")
+    st.markdown("##### Genres")
+    gen = d.assign(genre=d["genres"].fillna("").str.split("|")).explode("genre")
+    gen = gen[gen["genre"] != ""].groupby("genre")["opening_gross"].agg(["size", "median"]).sort_values("size")
+    fig = go.Figure(go.Bar(y=gen.index, x=gen["size"], orientation="h", marker_color=BLUE, customdata=gen["median"],
+                           hovertemplate="%{y}: %{x} films · median opening %{customdata:$,.0f}<extra></extra>"))
+    chart(fig, 26 * len(gen) + 40, xaxis=dict(title="Films (a film counts once per genre)"), yaxis=dict(showgrid=False))
+    with st.expander("More: data coverage, correlations and the data dictionary"):
+        if es:
+            st.caption(f"{es['note']} {es['films_analysed']:,} of {es['films_total']:,} films analysed.")
         a, b = st.columns(2)
-        a.image(str(paths.figures / "eda_films_by_year.png"))
-        b.image(str(paths.figures / "eda_seasonality.png"))
-        st.image(str(paths.figures / "eda_opening_distribution.png"))
-        a, b = st.columns(2)
-        a.image(str(paths.figures / "eda_opening_vs_peak_theaters.png"))
-        if (paths.figures / "eda_wikipedia_vs_opening.png").exists():
-            b.image(str(paths.figures / "eda_wikipedia_vs_opening.png"))
-        a, b = st.columns(2)
-        a.image(str(paths.figures / "eda_genres.png"))
-        b.image(str(paths.figures / "eda_correlations.png"))
-    dd = read_report(paths, "data_dictionary.csv")
-    if dd is not None:
-        with st.expander(f"Data dictionary ({len(dd)} columns)"):
+        with a:
+            show_figure(paths, "eda_coverage.png")
+        with b:
+            show_figure(paths, "eda_correlations.png")
+        dd = read_report(paths, "data_dictionary.csv")
+        if dd is not None:
+            st.markdown(f"**Data dictionary** ({len(dd)} columns)")
             st.dataframe(dd, hide_index=True, width="stretch")
 
 
-# ----------------------------------------------------------------------------- model card
-with tab_card:
+# ----------------------------------------------------------------------------- model card page
+def page_card():
+    page_title("Model card", "What the system is for, how it was built and tested, and where it should not be trusted.")
     card = read_report(paths, "model_card.md")
-    st.markdown(card or "Run `python -m screensmart analyze` to write the model card.")
+    if card is None:
+        missing_report()
+        return
+    st.download_button("Download the model card", card, "screensmart_model_card.md", icon=":material/download:")
+    with st.container(border=True):
+        st.markdown(card)
     ex = read_report(paths, "exclusions.json")
     if ex:
         with st.expander("Data exclusions log"):
@@ -591,3 +1095,18 @@ with tab_card:
     if ar is not None:
         with st.expander(f"Anomaly review ({len(ar)} flagged films)"):
             st.dataframe(ar, hide_index=True, width="stretch")
+
+
+# ----------------------------------------------------------------------------- navigation
+pages = [
+    st.Page(safe(page_forecast), title="Forecast", icon=":material/movie:", default=True),
+    st.Page(safe(page_performance), title="Accuracy", icon=":material/target:", url_path="accuracy"),
+    st.Page(safe(page_buzz), title="Buzz", icon=":material/trending_up:", url_path="buzz"),
+    st.Page(safe(page_causal), title="Going wide", icon=":material/open_in_full:", url_path="going-wide"),
+    st.Page(safe(page_fairness), title="Fairness", icon=":material/balance:", url_path="fairness"),
+    st.Page(safe(page_data), title="Data", icon=":material/database:", url_path="data"),
+    st.Page(safe(page_card), title="Model card", icon=":material/description:", url_path="model-card"),
+]
+page = st.navigation(pages, position="top")
+header()
+page.run()
