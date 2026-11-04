@@ -128,5 +128,7 @@ start, so **keep this repo private**: the bundle holds film-level box office dat
 2. Commit it and push.
 3. Create an app pointing at `app/streamlit_app.py`. No secrets are needed, though API keys enable live fetches.
 
-Streamlit Cloud installs `requirements.txt` and `packages.txt`. The app adds `src/` to the import path itself.
+Streamlit Cloud installs `app/requirements.txt` (it looks next to the entrypoint first) and `packages.txt`. That list
+leaves out the training-only libraries and uses `xgboost-cpu`, so the hosted app downloads about 300 MB instead of
+about 700 MB on each boot. Keep its versions in step with `requirements.txt`. The app adds `src/` to the import path itself.
 After a retrain, commit a new bundle (each one adds its size to the git history), then reboot the app.
