@@ -11,7 +11,7 @@ from . import config
 from .acquire.common import Http, best_title_match
 from .acquire.sources import tmdb_client, tmdb_lookup
 from .config import Paths
-from .explain import contributions, friendly
+from .explain import contributions, film_label
 from .features import build_features
 from .pipeline import load_bundle
 from .preprocess import summarise_wikipedia
@@ -99,8 +99,8 @@ class Forecaster:
             c, base = res
             drivers = (pd.DataFrame({"feature": c.columns, "contribution_log": c.iloc[0].to_numpy(),
                                      "value": X1.iloc[0].to_numpy()})
-                       .assign(label=lambda d: [friendly(c) + (" (blank, filled with median)" if c in imputed else "")
-                                                for c in d["feature"]],
+                       .assign(label=lambda d: [film_label(c, v) + (" (blank, filled with median)" if c in imputed else "")
+                                                for c, v in zip(d["feature"], d["value"])],
                                pct=lambda d: 100 * (np.exp(d["contribution_log"]) - 1))
                        .sort_values("contribution_log", key=np.abs, ascending=False))
             base_value = float(base[0])

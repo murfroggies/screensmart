@@ -310,3 +310,13 @@ def test_split_coverage_exposes_a_source_missing_from_one_period():
     films = pd.DataFrame({"film_id": ["a", "b", "c"], "release_date": pd.to_datetime(["2019-01-04", "2023-01-06", "2024-01-05"])})
     cov = split_coverage(films, ["a", "b"])
     assert cov == {"train": 1.0, "val": 1.0, "test": 0.0} and min(cov.values()) < MIN_SOURCE_COVERAGE
+
+
+def test_film_label_words_an_absent_yes_no_feature_as_absent():
+    from screensmart.explain import film_label
+    assert film_label("genre_horror", 0.0) == "Not Horror"
+    assert film_label("genre_horror", 1.0) == "Genre: Horror"
+    assert film_label("distname_ifc_films", 0) == "Distributor isn't Ifc Films"
+    assert film_label("rating_r", 0) == "Not rated R"
+    assert film_label("is_franchise", 0) == "Not a franchise entry"
+    assert film_label("log_budget", 0) == "Budget"  # a real zero on a numeric feature keeps its name

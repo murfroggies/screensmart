@@ -71,3 +71,25 @@ def friendly(col: str) -> str:
         if col.startswith(prefix):
             return label + col[len(prefix):].replace("_", " ").title()
     return col
+
+
+NEGATED = {
+    "is_franchise": "Not a franchise entry", "is_english": "Not in English", "star_known": "No cast/director track record",
+    "holiday_window": "Not a holiday weekend", "summer": "Not a summer release", "year_end": "Not a year-end release",
+    "midweek_open": "Weekend (not midweek) opening", "pandemic": "Outside the pandemic period",
+    "post_pandemic": "Before the post-pandemic period",
+}
+
+
+def film_label(col: str, value) -> str:
+    """friendly() for one film's driver, worded for the value it has: a yes/no feature that is
+    0 for this film pushes the forecast by *not* applying, so say that ("Not horror")."""
+    off = value is not None and not pd.isna(value) and float(value) == 0
+    if off and col in NEGATED:
+        return NEGATED[col]
+    for prefix, label in (("genre_", "Not {}"), ("rating_", "Not rated {}"), ("distname_", "Distributor isn't {}"),
+                          ("dist_", "Distributor isn't {}")):
+        if off and col.startswith(prefix):
+            name = col[len(prefix):].replace("_", " ")
+            return label.format(name.upper() if prefix == "rating_" else name if prefix == "dist_" else name.title())
+    return friendly(col)
