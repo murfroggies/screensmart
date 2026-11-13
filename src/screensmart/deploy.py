@@ -6,6 +6,7 @@ the hosted dashboard unpacks it on first start.
 """
 from __future__ import annotations
 
+import hashlib
 import tarfile
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from . import config
 from .utils import log
 
 BUNDLE_PATH = config.ROOT / "deploy" / "screensmart_bundle.tar.gz"
+MARKER = Path("artifacts") / ".bundle_sha256"  # under root: which bundle was last unpacked there
 CONTENTS = ("models", "reports")  # under artifacts/<dataset>
 
 
@@ -38,9 +40,22 @@ def extract_bundle(archive: Path, root: Path) -> None:
         tar.extractall(root, filter="data")  # refuses absolute paths and links outside root
 
 
+def _sha(archive: Path) -> str:
+    return hashlib.sha256(archive.read_bytes()).hexdigest()
+
+
 def unpack_bundle(archive: Path = BUNDLE_PATH, root: Path = config.ROOT) -> bool:
     """Unpack the committed bundle. False when this checkout has none."""
     if not archive.exists():
         return False
     extract_bundle(archive, root)
+    (root / MARKER).parent.mkdir(parents=True, exist_ok=True)
+    (root / MARKER).write_text(_sha(archive))
     return True
+
+
+def bundle_is_newer(archive: Path = BUNDLE_PATH, root: Path = config.ROOT) -> bool:
+    """True when a bundle was unpacked here before and the committed one has changed since (a push
+    after a retrain). Local results that never came from a bundle are left alone."""
+    marker = root / MARKER
+    return archive.exists() and marker.exists() and marker.read_text().strip() != _sha(archive)

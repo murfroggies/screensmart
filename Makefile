@@ -15,6 +15,7 @@ collect:          ## pull pre-release signals for the real film list (needs data
 
 real:             ## full pipeline on real data
 	$(PY) -m screensmart all --dataset real --trials $(TRIALS)
+	$(PY) -m screensmart early --dataset real --trials $(TRIALS)
 
 app:              ## dashboard on http://localhost:8501
 	.venv/bin/streamlit run app/streamlit_app.py

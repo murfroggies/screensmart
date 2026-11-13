@@ -10,7 +10,7 @@ from .utils import log, setup_logging
 
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="screensmart", description=__doc__)
-    ap.add_argument("command", choices=["demo-data", "import-tmdb", "collect", "build", "train", "analyze", "all", "card", "bundle"])
+    ap.add_argument("command", choices=["demo-data", "import-tmdb", "collect", "build", "train", "analyze", "all", "card", "bundle", "early"])
     ap.add_argument("--dataset", choices=["real", "demo"], default=None,
                     help="default: real if data/real/raw/boxoffice* exists, else demo")
     ap.add_argument("--sources", default="wikipedia,tmdb,omdb,youtube,reddit,trends",
@@ -60,6 +60,9 @@ def main(argv=None) -> None:
             if s in ("youtube", "trends"):
                 films = films.sample(frac=1, random_state=config.SEED)
             COLLECTORS[s](films, paths, limit=a.limit)
+    elif a.command == "early":
+        from .early import run
+        print(run(paths, a.trials).round(3).to_string(index=False))
     elif a.command == "bundle":
         from .deploy import make_bundle
         if paths.is_demo:

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+import joblib
 
 import numpy as np
 import pandas as pd
@@ -11,8 +13,9 @@ from . import config
 from .acquire.common import Http, best_title_match
 from .acquire.sources import tmdb_client, tmdb_lookup
 from .config import Paths
+from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_wiki
 from .explain import contributions, film_label
-from .features import build_features
+from .features import SIGNAL_FEATURES, build_features
 from .pipeline import load_bundle
 from .preprocess import summarise_wikipedia
 from .stage2 import CLASSES, confidence_label, stage2_matrix
@@ -34,6 +37,20 @@ class Forecast:
     base_value: float
     comparables: pd.DataFrame
     features: pd.Series
+    stage: str = "final"
+    test: dict = field(default_factory=dict)  # 2024 results of the model that made this forecast
+
+
+# When a forecast is made, and so which model makes it. Buzz for the early model ends 29 days
+# before release; the final model reads buzz up to the day before.
+STAGES = ("facts", "early", "final")
+
+
+def stage_for(release_date, today=None) -> str:
+    """The latest stage whose buzz has fully happened by today."""
+    today = pd.Timestamp(today or pd.Timestamp.today()).normalize()
+    days_out = (pd.Timestamp(release_date).normalize() - today).days
+    return "final" if days_out <= 1 else "early" if days_out <= CUTOFF - 1 else "facts"
 
 
 COMPETITION = ["n_openings_same_weekend", "n_major_openings_same_weekend", "n_same_genre_same_weekend"]
@@ -48,6 +65,14 @@ class Forecaster:
         self.table = pd.read_parquet(paths.processed / "model_table.parquet")
         # The release calendar ends with the data; competition after this date is unknown, not zero.
         self.calendar_end = pd.to_datetime(self.history["release_date"]).max()
+        early = paths.models / EARLY_BUNDLE
+        e = joblib.load(early) if early.exists() else {}
+        self.horizons = {k: e[k] for k in ("facts", "early") if k in e}
+        self.early_signals = e.get("signals", pd.DataFrame())
+        s1t = self.summary["stage1"]
+        self.horizons_test = {"final": {**s1t["test"], "coverage_%": s1t["interval"]["coverage_%"],
+                                        **{k: self.summary["stage2"]["test"][k] for k in ("accuracy", "macro_F1")}},
+                              **{k: h.test for k, h in self.horizons.items()}}
         self._prep_comparables()
 
     def _prep_comparables(self):
@@ -70,7 +95,11 @@ class Forecaster:
         c = self.history["collection"].dropna()
         return sorted(c[c.astype(str).str.strip() != ""].unique().tolist())
 
-    def predict(self, film: dict, overrides: dict | None = None) -> Forecast:
+    def stages(self) -> list[str]:
+        return [k for k in STAGES if k == "final" or k in self.horizons]
+
+    def predict(self, film: dict, overrides: dict | None = None, stage: str = "final") -> Forecast:
+        stage = stage if stage in self.horizons else "final"
         f = dict(film)
         f.setdefault("film_id", "__new__")
         if isinstance(f.get("genres"), (list, tuple)):
@@ -90,18 +119,24 @@ class Forecaster:
             if k in X and v is not None and not (isinstance(v, float) and np.isnan(v)):
                 X[k] = float(v)
 
-        imputed = set(X.columns[X.iloc[0].isna().to_numpy()])
+        if stage != "final":  # this far out the later buzz doesn't exist yet
+            X[SIGNAL_FEATURES] = np.nan
+            X = X.join(early_features(row.set_index(X.index)))
+        model = self.horizons.get(stage, self.s1)
+        used = model.cols if stage != "final" else list(X.columns)
+        imputed = {c for c in X.columns[X.iloc[0].isna().to_numpy()] if c in used}
         X["distributor"] = row["distributor"].to_numpy() if "distributor" in row else ""
-        X1 = self.s1.transformer.transform(X, row["distributor_tier"])
-        point = float(self.s1.predict_point(X1)[0])
-        lo, hi = (float(a[0]) for a in self.s1.predict_interval(X1))
-        proba = self.s2.predict_proba(stage2_matrix(X1, np.array([point])))[0]
+        X1 = model.transformer.transform(X, row["distributor_tier"])
+        point = float(model.predict_point(X1)[0])
+        lo, hi = (float(a[0]) for a in model.predict_interval(X1))
+        tiers = model if stage != "final" else self.s2
+        proba = tiers.predict_proba(stage2_matrix(X1, np.array([point])))[0]
         proba = proba / proba.sum()
         tier = CLASSES[int(np.argmax(proba))]
 
-        res = contributions(self.s1.best, self.s1.models[self.s1.best], X1)
-        if res is None and "lightgbm" in self.s1.models:
-            res = contributions("lightgbm", self.s1.models["lightgbm"], X1)
+        res = contributions(model.best, model.models[model.best], X1)
+        if res is None and "lightgbm" in model.models:
+            res = contributions("lightgbm", model.models["lightgbm"], X1)
         if res is not None:
             c, base = res
             drivers = (pd.DataFrame({"feature": c.columns, "contribution_log": c.iloc[0].to_numpy(),
@@ -114,9 +149,10 @@ class Forecaster:
         else:
             drivers, base_value = pd.DataFrame(columns=["feature", "label", "contribution_log", "pct", "value"]), np.nan
 
+        Xc = X1 if stage == "final" else self.s1.transformer.transform(X, row["distributor_tier"])
         return Forecast(np.exp(point), np.exp(lo), np.exp(hi), tier, dict(zip(CLASSES, proba.round(4))),
                         confidence_label(float(proba.max())), drivers, base_value,
-                        self.comparables(X1, exclude=f["film_id"]), X1.iloc[0])
+                        self.comparables(Xc, exclude=f["film_id"]), X1.iloc[0], stage, self.horizons_test[stage])
 
     def comparables(self, X1: pd.DataFrame, k: int = 6, exclude: str | None = None) -> pd.DataFrame:
         z = ((X1[self._cmp_cols] - self._cmp_mu) / self._cmp_sd).to_numpy()[0]
@@ -131,11 +167,13 @@ class Forecaster:
                              "tier": t["tier"].to_numpy()})
 
 
-def fetch_wikipedia(title: str, release_date) -> dict | None:
-    """Live four-week Wikipedia attention for a film (no key). For a release whose four weeks
-    aren't over yet, returns only the article and the date the window completes: a partial
-    count would read as low interest."""
-    rd = pd.Timestamp(release_date)
+def fetch_wikipedia(title: str, release_date, today=None) -> dict | None:
+    """Live Wikipedia attention for a film (no key): the early window (days -56..-29) for the
+    4-weeks-out forecast and the last four weeks (days -28..-1) for the final one. A window that
+    hasn't happened yet is left out, with the date it completes: a partial count would read as
+    low interest. The final window counts as complete with only its last day missing."""
+    rd = pd.Timestamp(release_date).normalize()
+    yesterday = pd.Timestamp(today or pd.Timestamp.today()).normalize() - pd.Timedelta(days=1)
     http = Http(min_interval=0.05)
     r = http.get("https://en.wikipedia.org/w/api.php", {"action": "query", "list": "search",
                  "srsearch": f"{title} {rd.year} film", "srlimit": 5, "format": "json"})
@@ -144,23 +182,26 @@ def fetch_wikipedia(title: str, release_date) -> dict | None:
                                                     for h in hits], "clean", "year")
     if not best or score < 80:
         return None
-    end = min(rd - pd.Timedelta(days=1), pd.Timestamp.today().normalize() - pd.Timedelta(days=1))
-    start = rd - pd.Timedelta(days=56)
-    if end < rd - pd.Timedelta(days=1):  # the 4 weeks the model was trained on haven't all happened yet
-        return {"article": best["title"], "complete": False, "complete_on": (rd - pd.Timedelta(days=1)).date()}
-    if end <= start:
-        return None
+    day = pd.Timedelta(days=1)
+    out = {"article": best["title"], "early_on": (rd - (CUTOFF - 1) * day).date(), "final_on": (rd - day).date()}
+    start, end = rd - 56 * day, min(rd - day, yesterday)
+    if end < start:
+        return out
     art = best["title"].replace(" ", "_").replace("/", "%2F")
     url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
            f"{art}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
     items = http.get(url).json().get("items", [])
     if not items:
-        return None
-    w = pd.DataFrame({"film_id": "x", "day": [(pd.Timestamp(i["timestamp"][:8]) - rd).days for i in items],
-                      "views": [i["views"] for i in items]})
-    s = summarise_wikipedia(w).iloc[0]
-    return {"article": best["title"], "days": int(s["wiki_days"]), "wiki_views_28d": float(s["wiki_views_28d"]),
-            "wiki_views_7d": float(s["wiki_views_7d"]), "wiki_growth": float(s["wiki_growth"])}
+        return out
+    views = {pd.Timestamp(i["timestamp"][:8]): i["views"] for i in items}
+    if yesterday >= rd - CUTOFF * day:
+        out["early"] = early_wiki(views, rd)
+    if yesterday >= rd - 2 * day:
+        w = pd.DataFrame({"film_id": "x", "day": [(d - rd).days for d in views], "views": list(views.values())})
+        s = summarise_wikipedia(w).iloc[0]
+        out["final"] = {"days": int(s["wiki_days"]), "wiki_views_28d": float(s["wiki_views_28d"]),
+                        "wiki_views_7d": float(s["wiki_views_7d"]), "wiki_growth": float(s["wiki_growth"])}
+    return out
 
 
 def fetch_tmdb(title: str, release_date) -> dict | None:

@@ -58,7 +58,12 @@ FRIENDLY = {
     "yt_days_before": "Days from trailer to release", "log_reddit_posts": "Reddit posts",
     "log_reddit_comments": "Reddit comments", "reddit_sentiment": "Reddit sentiment",
     "log_wiki_views_28d": "Wikipedia views (4 weeks)", "log_wiki_views_7d": "Wikipedia views (last week)",
-    "wiki_growth": "Wikipedia attention growth", "rt_score": "Rotten Tomatoes score", "metacritic": "Metacritic score",
+    "wiki_growth": "Wikipedia attention growth",
+    "log_wiki_early_28d": "Wikipedia views (weeks 8–5 before)", "log_wiki_early_7d": "Wikipedia views (week 5 before)",
+    "wiki_early_growth": "Wikipedia attention growth (weeks 8–5)",
+    "trends_early_peak": "Google search interest, weeks 8–5 (peak)",
+    "trends_early_mean": "Google search interest, weeks 8–5 (average)",
+    "trends_early_slope": "Google search interest, weeks 8–5 (trend)", "rt_score": "Rotten Tomatoes score", "metacritic": "Metacritic score",
     "pred_log_open": "Stage One forecast",
 }
 

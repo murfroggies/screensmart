@@ -186,6 +186,34 @@ def test_unpack_bundle_restores_files_and_reports_a_missing_bundle(tmp_path):
     assert (tmp_path / "root/artifacts/real/reports/metrics.json").read_text() == "{}"
 
 
+def test_a_changed_bundle_is_unpacked_again_but_local_results_are_left_alone(tmp_path):
+    import tarfile
+    from screensmart.deploy import bundle_is_newer, unpack_bundle
+    archive, root = tmp_path / "bundle.tar.gz", tmp_path / "root"
+    source = tmp_path / "metrics.json"
+
+    def pack(text):
+        source.write_text(text)
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(source, arcname="artifacts/real/reports/metrics.json")
+
+    pack("{}")
+    assert not bundle_is_newer(archive, root)  # never unpacked here: local results win
+    unpack_bundle(archive, root)
+    assert not bundle_is_newer(archive, root)
+    pack('{"retrained": true}')
+    assert bundle_is_newer(archive, root)
+
+
+def test_forecast_stage_follows_how_much_buzz_has_happened():
+    from screensmart.predict import stage_for
+    today = "2026-11-13"
+    assert stage_for("2026-11-14", today) == "final"
+    assert stage_for("2026-11-01", today) == "final"
+    assert stage_for("2026-12-11", today) == "early"   # 28 days out: weeks 8-5 are over
+    assert stage_for("2026-12-12", today) == "facts"   # 29 days out: day -29 is today
+
+
 def test_genre_breakdown_counts_each_genre_and_drops_small_groups():
     from screensmart.fairness import by_genre
     n = 12

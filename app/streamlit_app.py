@@ -28,10 +28,10 @@ import streamlit as st
 
 from screensmart import config
 from screensmart.config import Paths
-from screensmart.deploy import unpack_bundle
+from screensmart.deploy import bundle_is_newer, unpack_bundle
 from screensmart.explain import friendly
 from screensmart.features import distributor_key
-from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube
+from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube, stage_for
 
 st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
 config.load_env()
@@ -47,6 +47,12 @@ GRID = "rgba(243,237,226,0.08)"
 COV = int(100 * config.INTERVAL_COVERAGE)
 RATINGS = config.RATINGS
 NEW = "__new__"
+STAGE_LABELS = {"facts": ":material/event_upcoming: 5+ weeks out", "early": ":material/date_range: 1–4 weeks out",
+                "final": ":material/today: Day before"}
+STAGE_SHORT = {"facts": "5+ weeks out", "early": "1–4 weeks out", "final": "the day before release"}
+STAGE_TEXT = {"facts": "Film facts only: buzz this far out isn't measured yet.",
+              "early": "Film facts plus buzz from weeks 8 to 5 before release.",
+              "final": "Film facts plus buzz up to the day before release."}
 SEAT_THEATERS = 100  # one seat on the screen map stands for this many theaters
 POSTER = "https://image.tmdb.org/t/p/{size}{path}"
 POSTERS = json.loads((Path(__file__).with_name("posters.json")).read_text()) \
@@ -319,7 +325,8 @@ except FileNotFoundError:
 
 st.html(CSS)
 datasets = available_datasets()
-if "real" not in datasets and unpack_hosted_bundle():
+stale = "real" in datasets and not (Paths("real").models / "early.joblib").exists()  # unpacked before stages existed
+if ("real" not in datasets or stale or bundle_is_newer()) and unpack_hosted_bundle():
     datasets = available_datasets()
 if not datasets:
     st.error("No trained models yet. Run `python -m screensmart demo-data` then `python -m screensmart all`.")
@@ -362,11 +369,15 @@ FIELDS = {
     "trends_peak": None, "trends_mean": None, "trends_slope": None,
     "yt_views": None, "yt_likes": None, "yt_comments": None, "yt_days_before": None,
     "reddit_posts": None, "reddit_comments": None, "reddit_sentiment": None,
-    "n_openings": None, "n_major": None, "n_same_genre": None, "poster": None,
+    "early_wiki_views_28d": None, "early_wiki_views_7d": None, "early_wiki_growth": None,
+    "early_trends_peak": None, "early_trends_mean": None, "early_trends_slope": None,
+    "n_openings": None, "n_major": None, "n_same_genre": None, "poster": None, "stage": None,
 }
 SIGNALS = ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
            "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
            "reddit_sentiment"]
+EARLY = ["early_wiki_views_28d", "early_wiki_views_7d", "early_wiki_growth", "early_trends_peak",
+         "early_trends_mean", "early_trends_slope"]
 NOTES = ("tmdb_note", "wiki_note", "yt_note")
 
 
@@ -397,6 +408,10 @@ def load_example(film_id: str):
     s["f_prev_open_m"] = None
     for k in SIGNALS:
         s[f"f_{k}"] = _num(r.get(k))
+    early = fc.early_signals.loc[film_id] if film_id in fc.early_signals.index else pd.Series(dtype=float)
+    for k in EARLY:
+        s[f"f_{k}"] = _num(early.get(k))
+    s["f_stage"] = "final"
     for k in ("n_openings", "n_major", "n_same_genre"):
         s[f"f_{k}"] = None
     s["yt_url"] = ""
@@ -414,9 +429,14 @@ def on_pick():
         return
     for k, v in FIELDS.items():
         s[f"f_{k}"] = v
+    s["f_stage"] = stage_for(s["f_release_date"])
     s["yt_url"] = ""
     for k in NOTES + ("example_actual",):
         s.pop(k, None)
+
+
+def on_date():
+    st.session_state["f_stage"] = stage_for(st.session_state["f_release_date"])
 
 
 def pick_film(film_id: str):
@@ -474,15 +494,23 @@ def do_wiki():
         s["wiki_note"] = f"Wikipedia lookup failed: {err}"
         return
     if not w:
-        s["wiki_note"] = "No matching Wikipedia article, or no page views yet."
+        s["wiki_note"] = "No matching Wikipedia article."
         return
-    if not w.get("complete", True):
-        s["wiki_note"] = (f"Found “{w['article']}”. Its 4 weeks before release end on {w['complete_on']:%d %b %Y}; "
-                          "fetch again then. Until then Wikipedia counts as blank.")
-        return
-    for k in ("wiki_views_28d", "wiki_views_7d", "wiki_growth"):
-        s[f"f_{k}"] = w[k]
-    s["wiki_note"] = f"From the article “{w['article']}” ({w['days']} days of data)."
+    filled = []
+    if w.get("early"):
+        for k in EARLY[:3]:
+            s[f"f_{k}"] = w["early"][k]
+        filled.append("weeks 8 to 5")
+    if w.get("final"):
+        for k in ("wiki_views_28d", "wiki_views_7d", "wiki_growth"):
+            s[f"f_{k}"] = w["final"][k]
+        filled.append("the last 4 weeks")
+    note = f"Found “{w['article']}”." + (f" Filled in {' and '.join(filled)}." if filled else "")
+    if not w.get("early"):
+        note += f" Weeks 8 to 5 are over on {w['early_on']:%d %b %Y}; fetch again then."
+    elif not w.get("final"):
+        note += f" The last 4 weeks are over on {w['final_on']:%d %b %Y}."
+    s["wiki_note"] = note
 
 
 def do_youtube():
@@ -515,11 +543,23 @@ def missing_fields() -> list[str]:
 
 def film_form():
     s = st.session_state
-    filled = sum(s.get(f"f_{k}") is not None for k in ("wiki_views_28d", "yt_views", "trends_peak", "reddit_posts"))
     tmdb_key, yt_key = bool(os.environ.get("TMDB_API_KEY")), bool(os.environ.get("YOUTUBE_API_KEY"))
     with st.container(border=True):
         st.markdown("#### 1 · The film")
-        basics, buzz, comp = st.tabs([":material/movie: Film", f":material/campaign: Buzz · {filled}/4",
+        if s.get("f_stage") not in fc.stages():
+            auto = stage_for(s["f_release_date"])
+            s["f_stage"] = auto if auto in fc.stages() else "final"
+        st.segmented_control("Forecast made", fc.stages(), key="f_stage", required=True, width="stretch",
+                             format_func=STAGE_LABELS.get,
+                             help="Each point uses a model trained only on what is known by then. The release date "
+                                  "sets it; a 2024 film can be replayed at any point.")
+        stage = s["f_stage"]
+        st.caption(STAGE_TEXT[stage] + stage_wait(stage))
+        keys = {"facts": (), "early": ("early_wiki_views_28d", "early_trends_peak"),
+                "final": ("wiki_views_28d", "yt_views", "trends_peak", "reddit_posts")}[stage]
+        filled = sum(s.get(f"f_{k}") is not None for k in keys)
+        basics, buzz, comp = st.tabs([":material/movie: Film",
+                                      ":material/campaign: Buzz" + (f" · {filled}/{len(keys)}" if keys else ""),
                                       ":material/event: Same weekend"])
         with basics:
             a, b = st.columns([3, 1.4], vertical_alignment="bottom")
@@ -530,7 +570,7 @@ def film_form():
                      else "Needs a TMDb API key in this app's secrets.")
             note("tmdb_note")
             a, b = st.columns(2)
-            a.date_input("Release date *", key="f_release_date")
+            a.date_input("Release date *", key="f_release_date", on_change=on_date)
             b.selectbox("Distributor *", fc.known_distributors(), key="f_distributor", index=None,
                         placeholder="Choose or type...", accept_new_options=True)
             st.multiselect("Genres *", config.GENRES, key="f_genres", placeholder="Pick one or more")
@@ -550,45 +590,13 @@ def film_form():
                 b.number_input("Previous entry's opening ($M)", 0.0, 500.0, key="f_prev_open_m",
                                help="Only needed when the earlier film isn't in the data.")
         with buzz:
-            a, b = st.columns([2, 1], vertical_alignment="bottom")
-            a.markdown("**Wikipedia page views**")
-            b.button("Fetch live", on_click=do_wiki, icon=":material/bolt:", width="stretch",
-                     disabled=not s.get("f_title"), help="Looks up the film's Wikipedia article. No key needed.")
-            note("wiki_note")
-            a, b = st.columns(2)
-            a.number_input("Views, last 4 weeks", 0.0, key="f_wiki_views_28d", step=1000.0)
-            b.number_input("Views, last week", 0.0, key="f_wiki_views_7d", step=100.0)
-            st.markdown("**Google Trends**")
-            a, b = st.columns(2)
-            a.number_input("Peak interest", 0.0, 1000.0, key="f_trends_peak",
-                           help="Search interest relative to an anchor term, as on trends.google.com.")
-            b.number_input("Average interest", 0.0, 1000.0, key="f_trends_mean")
-            st.markdown("**YouTube trailer**")
-            a, b = st.columns([2, 1], vertical_alignment="bottom")
-            a.text_input("Trailer link", key="yt_url", placeholder="https://youtube.com/watch?v=...")
-            b.button("Fetch counts", on_click=do_youtube, icon=":material/bolt:", width="stretch",
-                     disabled=not (yt_key and s.get("yt_url")),
-                     help=None if yt_key else "Needs a YouTube API key in this app's secrets.")
-            note("yt_note")
-            a, b, c = st.columns(3)
-            a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
-            b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
-            c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
-            st.markdown("**Reddit**")
-            a, b = st.columns(2)
-            a.number_input("Posts, last 4 weeks", 0.0, key="f_reddit_posts")
-            b.number_input("Comments, last 4 weeks", 0.0, key="f_reddit_comments", step=10.0)
-            with st.expander("Advanced"):
-                a, b = st.columns(2)
-                a.number_input("Wikipedia growth", -5.0, 5.0, key="f_wiki_growth", step=0.05,
-                               help="Last week against the weeks before (log ratio). Fetch live fills it.")
-                b.number_input("Google Trends 4-week slope", -100.0, 100.0, key="f_trends_slope",
-                               help="Above 0 means interest is rising.")
-                a, b = st.columns(2)
-                a.number_input("Days from trailer to release", 0.0, 2000.0, key="f_yt_days_before",
-                               help="Fetch counts fills it.")
-                b.number_input("Reddit sentiment", -1.0, 1.0, key="f_reddit_sentiment", step=0.05,
-                               help="−1 very negative, 0 neutral, 1 very positive.")
+            if stage == "facts":
+                st.caption("Buzz joins the forecast once weeks 8 to 5 before release are over. Until then the "
+                           "forecast rests on the film facts, and its range is wider.")
+            elif stage == "early":
+                early_buzz()
+            else:
+                final_buzz(yt_key)
         with comp:
             future = pd.Timestamp(s["f_release_date"]) > fc.calendar_end
             if future:
@@ -599,6 +607,84 @@ def film_form():
             a.number_input("Films opening", 0, 40, key="f_n_openings", help=blank)
             b.number_input("Major-studio openings", 0, 20, key="f_n_major", help=blank)
             c.number_input("Same-genre openings", 0, 20, key="f_n_same_genre", help=blank)
+
+
+def stage_wait(stage: str) -> str:
+    """For a film still to come, when the chosen stage's buzz will be complete."""
+    s = st.session_state
+    if s.get("example_actual") and s["example_actual"]["title"] == s["f_title"]:
+        return ""
+    rd = pd.Timestamp(s["f_release_date"])
+    ready = {"early": rd - pd.Timedelta(days=28), "final": rd - pd.Timedelta(days=1)}.get(stage)
+    if ready is None or ready <= pd.Timestamp.today().normalize():
+        return ""
+    return f" That buzz is complete on {ready:%d %b %Y}; until then its boxes stay blank."
+
+
+def early_buzz():
+    a, b = st.columns([2, 1], vertical_alignment="bottom")
+    a.markdown("**Wikipedia page views**")
+    b.button("Fetch live", on_click=do_wiki, icon=":material/bolt:", width="stretch",
+             disabled=not st.session_state.get("f_title"), help="Looks up the film's Wikipedia article. No key needed.")
+    note("wiki_note")
+    a, b = st.columns(2)
+    a.number_input("Views, weeks 8 to 5 before", 0.0, key="f_early_wiki_views_28d", step=1000.0)
+    b.number_input("Views, week 5 before", 0.0, key="f_early_wiki_views_7d", step=100.0)
+    st.markdown("**Google Trends, weeks 8 to 5 before**")
+    a, b = st.columns(2)
+    a.number_input("Peak interest", 0.0, 1000.0, key="f_early_trends_peak",
+                   help="Search interest relative to an anchor term, as on trends.google.com.")
+    b.number_input("Average interest", 0.0, 1000.0, key="f_early_trends_mean")
+    st.caption("Trailer and Reddit counts join in the day-before forecast.")
+    with st.expander("Advanced"):
+        a, b = st.columns(2)
+        a.number_input("Wikipedia growth", -5.0, 5.0, key="f_early_wiki_growth", step=0.05,
+                       help="Week 5 against weeks 8 to 6 (log ratio). Fetch live fills it.")
+        b.number_input("Google Trends slope", -100.0, 100.0, key="f_early_trends_slope",
+                       help="Above 0 means interest is rising.")
+
+
+def final_buzz(yt_key: bool):
+    s = st.session_state
+    a, b = st.columns([2, 1], vertical_alignment="bottom")
+    a.markdown("**Wikipedia page views**")
+    b.button("Fetch live", on_click=do_wiki, icon=":material/bolt:", width="stretch",
+             disabled=not s.get("f_title"), help="Looks up the film's Wikipedia article. No key needed.")
+    note("wiki_note")
+    a, b = st.columns(2)
+    a.number_input("Views, last 4 weeks", 0.0, key="f_wiki_views_28d", step=1000.0)
+    b.number_input("Views, last week", 0.0, key="f_wiki_views_7d", step=100.0)
+    st.markdown("**Google Trends**")
+    a, b = st.columns(2)
+    a.number_input("Peak interest", 0.0, 1000.0, key="f_trends_peak",
+                   help="Search interest relative to an anchor term, as on trends.google.com.")
+    b.number_input("Average interest", 0.0, 1000.0, key="f_trends_mean")
+    st.markdown("**YouTube trailer**")
+    a, b = st.columns([2, 1], vertical_alignment="bottom")
+    a.text_input("Trailer link", key="yt_url", placeholder="https://youtube.com/watch?v=...")
+    b.button("Fetch counts", on_click=do_youtube, icon=":material/bolt:", width="stretch",
+             disabled=not (yt_key and s.get("yt_url")),
+             help=None if yt_key else "Needs a YouTube API key in this app's secrets.")
+    note("yt_note")
+    a, b, c = st.columns(3)
+    a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
+    b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
+    c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
+    st.markdown("**Reddit**")
+    a, b = st.columns(2)
+    a.number_input("Posts, last 4 weeks", 0.0, key="f_reddit_posts")
+    b.number_input("Comments, last 4 weeks", 0.0, key="f_reddit_comments", step=10.0)
+    with st.expander("Advanced"):
+        a, b = st.columns(2)
+        a.number_input("Wikipedia growth", -5.0, 5.0, key="f_wiki_growth", step=0.05,
+                       help="Last week against the weeks before (log ratio). Fetch live fills it.")
+        b.number_input("Google Trends 4-week slope", -100.0, 100.0, key="f_trends_slope",
+                       help="Above 0 means interest is rising.")
+        a, b = st.columns(2)
+        a.number_input("Days from trailer to release", 0.0, 2000.0, key="f_yt_days_before",
+                       help="Fetch counts fills it.")
+        b.number_input("Reddit sentiment", -1.0, 1.0, key="f_reddit_sentiment", step=0.05,
+                       help="−1 very negative, 0 neutral, 1 very positive.")
 
 
 def build_film() -> tuple[dict, dict, dict | None]:
@@ -612,7 +698,7 @@ def build_film() -> tuple[dict, dict, dict | None]:
         "cast": [c.strip() for c in s["f_cast"].split(",") if c.strip()],
         "director": s["f_director"].strip(),
         "collection": "" if coll == "(none)" else ("__new__" if coll.startswith("(new") else coll),
-        **{k: (np.nan if s[f"f_{k}"] is None else s[f"f_{k}"]) for k in SIGNALS},
+        **{k: (np.nan if s[f"f_{k}"] is None else s[f"f_{k}"]) for k in SIGNALS + EARLY},
     }
     example = s.get("example_actual")
     if example and example["title"] == film["title"]:
@@ -680,15 +766,19 @@ def hero(r, film):
     t2, p2 = runner_up(r)
     close = (f'<div class="ss-close">Close call: {t2} is {p2:.0%} likely.</div>' if p2 >= 0.25 else "")
     drivers = story(r)
-    hit = m["stage1"]["interval"]["coverage_%"]
+    hit = r.test.get("coverage_%", m["stage1"]["interval"]["coverage_%"])
     days_out = (film["release_date"].normalize() - pd.Timestamp.today().normalize()).days
+    upcoming = "film_id" not in film and days_out > 1
     no_buzz = all(st.session_state.get(f"f_{k}") is None for k in ("wiki_views_28d", "trends_peak", "yt_views",
                                                                       "reddit_posts"))
-    early = (f'<div class="ss-early"><b>Early estimate · {days_out} days to release.</b> Buzz is still building and the '
-             f'model learned from buzz up to the day before release. '
-             + ('With no buzz entered it reads the film as little known, so the opening is likely too low; the tier '
-                'holds up better. ' if no_buzz else '')
-             + 'Rerun in the final week.</div>' if days_out > 1 and "film_id" not in film else "")
+    when = f"{days_out} days to release" if upcoming else "Replay"
+    record = (f'On 2024 films, forecasts made then landed within 2× of the real opening '
+              f'{r.test["within_2x_%"]:.0f}% of the time.' if "within_2x_%" in r.test else "")
+    early = (f'<div class="ss-early"><b>{when} · forecast made {STAGE_SHORT[r.stage]}.</b> {record} '
+             + ('With no buzz entered it reads the film as little known, so the opening is likely too low. '
+                if r.stage == "final" and no_buzz else '')
+             + ('The range narrows as release nears.' if upcoming and r.stage != "final" else '')
+             + '</div>' if upcoming or r.stage != "final" else "")
     path = st.session_state.get("f_poster")
     art = (f'<img src="{poster_url(path)}" alt="">' if path else
            f'<div class="ss-noposter"><div>{icon("clapper", 28)}</div></div>')
@@ -852,7 +942,8 @@ def driver_chart(r, k: int = 8):
 def slate_row(film, r) -> dict:
     return {"Poster": poster_url(st.session_state.get("f_poster"), "w92"), "Film": film["title"],
             "Release date": film["release_date"].date(), "Distributor": film["distributor"],
-            "Tier": r.tier, "Probability": float(r.proba[r.tier]), "Confidence": r.confidence,
+            "Forecast made": STAGE_SHORT[r.stage], "Tier": r.tier, "Probability": float(r.proba[r.tier]),
+            "Confidence": r.confidence,
             "Forecast": float(r.point), "Low": float(r.low), "High": float(r.high)}
 
 
@@ -886,7 +977,8 @@ td,th{{border-bottom:1px solid #E2DDD3;padding:6px 8px;text-align:left}}.k{{colo
 {esc(film['certification'])} · {film['runtime']} min</p>
 <div class="box"><p><span class="tier">{r.tier.upper()}</span> {TIER_RANGE[r.tier]} at peak ·
 {r.proba[r.tier]:.0%} probability · {r.confidence} confidence. Next most likely: {t2} ({p2:.0%}).</p>
-<p><b>Expected opening weekend: {money(r.point)}</b> · {COV}% range {money(r.low)} – {money(r.high)}</p>{actual}</div>
+<p><b>Expected opening weekend: {money(r.point)}</b> · {COV}% range {money(r.low)} – {money(r.high)}</p>
+<p class="k">Forecast made {STAGE_SHORT[r.stage]}. {STAGE_TEXT[r.stage]}</p>{actual}</div>
 <h3>Drivers</h3><table><tr><th>Factor</th><th>Effect</th></tr>{rows}</table>
 <h3>Similar past films</h3><table><tr><th>Film</th><th>Year</th><th>Tier</th><th>Opening</th><th>Peak theaters</th></tr>
 {comps}</table>
@@ -900,7 +992,7 @@ def results(film, overrides, ex):
         empty_state(missing)
         return
     try:
-        r = fc.predict(film, overrides)
+        r = fc.predict(film, overrides, st.session_state.get("f_stage") or "final")
     except Exception as err:
         st.error("ScreenSmart couldn't make a forecast from these details. Check the inputs, or start from a 2024 film.",
                  icon=":material/error:")
@@ -1025,6 +1117,10 @@ def page_performance():
              border=True, help=f"How often the real opening fell inside the range. A typical range's high end is about "
                                f"{iv['median_width_ratio']:.0f}× its low end.")
 
+    stages = read_report(paths, "early_forecast.csv")
+    if stages is not None:
+        horizon_chart(stages)
+
     p = read_report(paths, "test_predictions.csv")
     left, right = st.columns([1.25, 1], gap="large")
     with left:
@@ -1125,6 +1221,10 @@ def page_performance():
             st.markdown("**Tier classifiers**")
             st.dataframe(s2t.sort_values("val_macro_F1", ascending=False).style.format(precision=3), hide_index=True,
                          width="stretch")
+        if stages is not None:
+            st.markdown("**By when the forecast is made**")
+            st.dataframe(stages.drop(columns=["n", "nominal_%"]).style.format(precision=3), hide_index=True,
+                         width="stretch")
         if genre is not None:
             st.markdown("**By genre**")
             st.dataframe(genre.style.format(precision=2), hide_index=True, width="stretch")
@@ -1136,6 +1236,37 @@ def page_performance():
         with b:
             show_figure(paths, "stage2_shap.png")
             show_figure(paths, "peak_theaters.png")
+
+
+STAGE_ROWS = {"Facts only (retrained)": "facts", "Month out, early model (facts + early buzz)": "early",
+              "Final week (main model, full buzz)": "final"}
+
+
+def horizon_chart(t: pd.DataFrame):
+    t = t[t["forecast"].isin(STAGE_ROWS)].assign(stage=lambda d: d["forecast"].map(STAGE_ROWS))
+    t = t.set_index("stage").reindex([k for k in ("facts", "early", "final") if k in set(t["stage"])])
+    st.markdown("##### As release nears", help="The same 2024 films, forecast at each point with only what was known "
+                                                "by then. Each point has its own model.")
+    left, right = st.columns([1.25, 1], gap="large")
+    with left:
+        fig = go.Figure()
+        shades = {"facts": "rgba(243,237,226,0.35)", "early": "rgba(245,196,81,0.65)", "final": GOLD}
+        for k, row in t.iterrows():
+            vals = [row["within_2x_%"], row["coverage_%"], 100 * row["accuracy"]]
+            fig.add_trace(go.Bar(x=["Within 2× of the actual", f"{COV}% range hit rate", "Right tier"], y=vals,
+                                 name=STAGE_SHORT[k].capitalize(), marker_color=shades[k],
+                                 text=[f"{v:.0f}%" for v in vals], textposition="outside",
+                                 hovertemplate="%{x}: %{y:.0f}%<extra>" + STAGE_SHORT[k] + "</extra>"))
+        chart(fig, 320, barmode="group", margin=dict(l=8, r=8, t=60, b=8),
+              legend=dict(orientation="h", y=1.18, x=0), yaxis=dict(range=[0, 108], ticksuffix="%"))
+    with right:
+        fig = go.Figure(go.Bar(
+            y=[STAGE_SHORT[k].capitalize() for k in t.index], x=t["median_width_ratio"], orientation="h",
+            marker_color=[shades[k] for k in t.index], text=[f"{v:.0f}×" for v in t["median_width_ratio"]],
+            textposition="outside", hovertemplate="%{y}: high end %{x:.0f}× the low end<extra></extra>"))
+        chart(fig, 320, title=dict(text=f"Typical {COV}% range width (high ÷ low)", font=dict(size=13)),
+              margin=dict(l=8, r=8, t=60, b=8), xaxis=dict(range=[0, t["median_width_ratio"].max() * 1.25]),
+              yaxis=dict(autorange="reversed", showgrid=False))
 
 
 # ----------------------------------------------------------------------------- buzz page

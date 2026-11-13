@@ -5,6 +5,8 @@ This is the implementation of the capstone proposal by Jeanette Tan En Jie (Sunw
 
 - **Stage One** forecasts a film's opening-weekend gross as a calibrated 80% range.
 - **Stage Two** turns that forecast into a release-tier recommendation (limited, standard or wide) with a probability.
+- **Forecasts by stage**: the same two stages are trained again on what is known 5+ weeks out (film facts) and
+  1–4 weeks out (facts plus buzz from weeks 8 to 5), so a film can be planned before its final buzz exists.
 - **Buzz experiment** measures how much pre-release public interest improves the forecast over film facts alone.
 - **Causal analysis** estimates whether a wider release *causes* more revenue once a film's own strength is controlled for.
 - **Fairness view** checks whether smaller distributors are systematically disadvantaged.
@@ -81,6 +83,7 @@ true effect of going wide), so the demo also checks that each analysis recovers 
 | 3.5.1 Stage One: lookup baseline, Ridge, Lasso, RF, LightGBM, XGBoost, CatBoost, MLP; Optuna; quantile regression + conformal | `stage1.py`, `models.py` |
 | 3.5.2 Stage Two: two-stage features (out-of-fold forecast + band), six classifiers, balanced weights, SMOTENC, calibration check | `stage2.py` |
 | 3.6 MAPE / RMSE / R², range calibration, accuracy, macro and per-class F1, confusion matrix, reliability | `evaluate.py` |
+| Forecasts by stage (facts only, early buzz, final), scored on 2024 | `early.py` → `models/early.joblib`, `early_forecast.csv` |
 | 3.6 Buzz experiment with paired bootstrap, plus an early-reception (critic score) comparison when scores exist | `experiments.py` |
 | 3.6 Causal: naive, OLS, propensity matching, AIPW, causal forest; Rosenbaum bounds, negative control, permutation placebo; case studies | `causal.py` |
 | 3.6 Fairness by distributor tier; 3.5.1 results by genre | `fairness.py` |
@@ -104,6 +107,10 @@ Everything for a dataset lands in `artifacts/<dataset>/`:
 - **No theater counts as inputs.** Width is the decision being recommended, so neither stage sees it.
   Stage One therefore forecasts the opening a film would get under *typical past allocation*. Whether
   a different width would change that is a causal question, which is why the causal analysis exists.
+- **One model per forecast stage.** The main model reads buzz up to the day before release, and a film with no buzz
+  looks obscure to it. So the dashboard picks the model from the release date: film facts only more than 4 weeks
+  out, facts plus buzz from weeks 8 to 5 within the last 4 weeks, and the main model from the day before. Each is
+  tuned and calibrated the same way (`python -m screensmart early --dataset real`, also run by `make real`).
 - **Stage Two trains on out-of-fold forecasts** (leave one year out), so it learns how far to trust a
   forecast it could not have memorised.
 - **Calibration only if it helps.** Platt scaling on about 200 validation films can make probabilities
@@ -135,6 +142,7 @@ The look (a dark cinema theme and its fonts) lives in `.streamlit/config.toml`, 
 Posters come from `app/posters.json`, built from the cached TMDb ids by `python scripts/fetch_posters.py` (rerun it
 after collecting new films). The app loads the images from TMDb's image server, so it needs no key for them.
 
-Each push restarts the hosted app, and a browser tab left open across a restart can show
+A changed bundle is unpacked again on the next start (the app keeps the hash of the last one it unpacked), so a
+retrain reaches the hosted app with the push. Each push restarts the hosted app, and a browser tab left open across a restart can show
 "Importing a module script failed" on every input. Reloading the page fixes it, so avoid pushing just before a demo.
 After a retrain, commit a new bundle (each one adds its size to the git history), then reboot the app.

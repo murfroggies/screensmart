@@ -16,12 +16,16 @@ It tunes the same model families on film facts + early buzz (Optuna on forward-c
 
     .venv/bin/python -m screensmart.early [--dataset real] [--trials 30]
 
-Writes reports/early_forecast.csv and early_forecast.json.
+Writes reports/early_forecast.csv and early_forecast.json, and saves the facts-only and early models
+(with each film's early buzz) to models/early.joblib for the dashboard.
 """
 from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
+
+import joblib
 
 import numpy as np
 import pandas as pd
@@ -32,19 +36,63 @@ from .dataset import load_split
 from .evaluate import classification_metrics, interval_metrics, regression_metrics
 from .features import FACT_FEATURES, SIGNAL_FEATURES
 from .models import classifier, quantile_lgbm
-from .predict import load_bundle
+from .pipeline import load_bundle
 from .stage1 import conformal_qhat, oof_predictions, prepare, tune_and_fit
-from .stage2 import CLASSES, _fit, _smotenc, stage2_matrix
+from .stage2 import CLASSES, _fit, _smotenc, choose_calibration, stage2_matrix
 from .utils import log
 
 CUTOFF = 29  # last day of data, counted back from release: a forecast made four weeks out
+EARLY_RAW = ["early_wiki_views_28d", "early_wiki_views_7d", "early_wiki_growth",
+             "early_trends_peak", "early_trends_mean", "early_trends_slope"]
 EARLY_FEATURES = ["log_wiki_early_28d", "log_wiki_early_7d", "wiki_early_growth",
                   "trends_early_peak", "trends_early_mean", "trends_early_slope"]
 FAMILIES = ("lightgbm", "xgboost")
+BUNDLE = "early.joblib"
+
+
+def early_features(raw: pd.DataFrame) -> pd.DataFrame:
+    """Model inputs from raw early buzz (views, Trends interest relative to the anchor)."""
+    num = {c: pd.to_numeric(raw[c], errors="coerce") if c in raw else pd.Series(np.nan, index=raw.index)
+           for c in EARLY_RAW}
+    slope = num["early_trends_slope"]
+    return pd.DataFrame({
+        "log_wiki_early_28d": np.log1p(num["early_wiki_views_28d"]),
+        "log_wiki_early_7d": np.log1p(num["early_wiki_views_7d"]), "wiki_early_growth": num["early_wiki_growth"],
+        "trends_early_peak": np.log1p(num["early_trends_peak"]), "trends_early_mean": np.log1p(num["early_trends_mean"]),
+        "trends_early_slope": np.sign(slope) * np.log1p(slope.abs())}, index=raw.index)
+
+
+@dataclass
+class HorizonModel:
+    """A Stage One + Stage Two pair trained on what is known at one point before release."""
+    label: str
+    cols: list
+    transformer: object
+    best: str
+    models: dict
+    quantile: tuple
+    qhat: float
+    classifier: object
+    test: dict
+
+    def predict_point(self, X: pd.DataFrame) -> np.ndarray:
+        return np.asarray(self.models[self.best].predict(X), dtype=float)
+
+    def predict_interval(self, X: pd.DataFrame):
+        point = self.predict_point(X)
+        lo, hi = self.quantile[0].predict(X) - self.qhat, self.quantile[1].predict(X) + self.qhat
+        return np.minimum(lo, point), np.maximum(hi, point)
+
+    def predict_proba(self, X2: pd.DataFrame) -> np.ndarray:
+        return self.classifier.predict_proba(X2)
 
 
 def _wiki(path, release: pd.Timestamp) -> dict:
-    views = json.loads(path.read_text()).get("views", {})
+    return early_wiki(json.loads(path.read_text()).get("views", {}), release)
+
+
+def early_wiki(views: dict, release: pd.Timestamp) -> dict:
+    """{date: views} -> the early window's total, last week (days -35..-29) and growth."""
     if not views:
         return {}
     s = pd.Series({(pd.Timestamp(d) - release).days: v for d, v in views.items()})
@@ -52,8 +100,8 @@ def _wiki(path, release: pd.Timestamp) -> dict:
     if s.empty:
         return {}
     last7, before = s[s.index >= -CUTOFF - 6], s[s.index < -CUTOFF - 6]
-    return {"log_wiki_early_28d": np.log1p(s.sum()), "log_wiki_early_7d": np.log1p(last7.sum()),
-            "wiki_early_growth": np.log((last7.mean() + 1) / ((before.mean() if len(before) else 0) + 1))}
+    return {"early_wiki_views_28d": float(s.sum()), "early_wiki_views_7d": float(last7.sum()),
+            "early_wiki_growth": np.log((last7.mean() + 1) / ((before.mean() if len(before) else 0) + 1))}
 
 
 def _trends(path) -> dict:
@@ -64,8 +112,8 @@ def _trends(path) -> dict:
         return {}
     rel = t["interest"] / max(t["anchor"].mean(), 1) * 50  # the ratio is unchanged by Trends' 0-100 rescaling
     slope = np.polyfit(t["week"], rel, 1)[0] if t["week"].nunique() >= 2 else np.nan
-    return {"trends_early_peak": np.log1p(rel.max()), "trends_early_mean": np.log1p(rel.mean()),
-            "trends_early_slope": np.sign(slope) * np.log1p(abs(slope))}
+    return {"early_trends_peak": float(rel.max()), "early_trends_mean": float(rel.mean()),
+            "early_trends_slope": float(slope)}
 
 
 def early_signals(table: pd.DataFrame, paths: Paths) -> pd.DataFrame:
@@ -78,11 +126,12 @@ def early_signals(table: pd.DataFrame, paths: Paths) -> pd.DataFrame:
         if t.exists():
             row.update(_trends(t))
         rows.append(row)
-    return pd.DataFrame(rows).set_index("film_id").reindex(columns=EARLY_FEATURES)
+    return pd.DataFrame(rows).set_index("film_id").reindex(columns=EARLY_RAW)
 
 
 def _with_early(df: pd.DataFrame, sig: pd.DataFrame) -> pd.DataFrame:
-    return df.drop(columns=[c for c in EARLY_FEATURES if c in df]).join(sig, on="film_id")
+    df = df.drop(columns=[c for c in EARLY_RAW + EARLY_FEATURES if c in df]).join(sig, on="film_id")
+    return df.join(early_features(df))
 
 
 def _score(name, y, point, lo, hi, tier_true, proba) -> dict:
@@ -91,7 +140,7 @@ def _score(name, y, point, lo, hi, tier_true, proba) -> dict:
         row.update(interval_metrics(y, lo, hi))
     if proba is not None:
         met = classification_metrics(tier_true, proba, CLASSES)
-        row.update({k: met[k] for k in ("accuracy", "one_away_accuracy", "macro_F1")})
+        row.update({k: met[k] for k in ("accuracy", "one_away_accuracy", "macro_F1", "ECE")})
     return row
 
 
@@ -105,7 +154,7 @@ def run(paths: Paths, n_trials: int = config.OPTUNA_TRIALS) -> pd.DataFrame:
     y, tier = te["log_opening"].to_numpy(), te["tier"].to_numpy()
     rows = []
     log.info("early: Wikipedia for %.0f%% of films, Trends for %.0f%%",
-             100 * sig["log_wiki_early_28d"].notna().mean(), 100 * sig["trends_early_peak"].notna().mean())
+             100 * sig["early_wiki_views_28d"].notna().mean(), 100 * sig["early_trends_peak"].notna().mean())
 
     # The deployed system, scored with full buzz and with buzz left blank.
     for label, frame in (("Final week (main model, full buzz)", te),
@@ -117,7 +166,7 @@ def run(paths: Paths, n_trials: int = config.OPTUNA_TRIALS) -> pd.DataFrame:
 
     # Retrained on what exists a month out: facts only, and facts + early buzz.
     level, a = config.INTERVAL_COVERAGE, (1 - config.INTERVAL_COVERAGE) / 2
-    preds = {}
+    saved = {}
     for label, cols in (("Facts only (retrained)", FACT_FEATURES), ("Month out, early model (facts + early buzz)",
                                                                      FACT_FEATURES + EARLY_FEATURES)):
         prep = prepare(split, cols)
@@ -139,17 +188,22 @@ def run(paths: Paths, n_trials: int = config.OPTUNA_TRIALS) -> pd.DataFrame:
         if s2.best.endswith("+smotenc"):
             Xtr, ytr = _smotenc(Xtr, ytr)
         clf = _fit(base, classifier(base, s2.params[s2.best]), Xtr, ytr)
+        # Platt-scaled on 2023 when that helps, as for the main tier model.
+        clf, _ = choose_calibration(clf, stage2_matrix(prep.Xva, model.predict(prep.Xva)),
+                                    split.val["tier"].map(enc).to_numpy())
         rows.append({**_score(label, y, point, lo, hi, tier, clf.predict_proba(stage2_matrix(prep.Xte, point))),
                      "model": best})
-        preds[label] = point
+        saved["early" if EARLY_FEATURES[0] in cols else "facts"] = HorizonModel(
+            label, cols, prep.transformer, best, {best: model}, (lo_m, hi_m), q, clf, rows[-1])
         log.info("early %-45s %s val RMSE_log %.3f", label, best, val[best])
 
     out = pd.DataFrame(rows)
+    joblib.dump({**saved, "signals": sig, "cutoff": CUTOFF}, paths.models / BUNDLE)
     out.to_csv(paths.reports / "early_forecast.csv", index=False)
     (paths.reports / "early_forecast.json").write_text(json.dumps({
         "cutoff_days_before_release": CUTOFF, "features": EARLY_FEATURES,
-        "coverage": {"wikipedia": float(sig["log_wiki_early_28d"].notna().mean()),
-                     "trends": float(sig["trends_early_peak"].notna().mean())},
+        "coverage": {"wikipedia": float(sig["early_wiki_views_28d"].notna().mean()),
+                     "trends": float(sig["early_trends_peak"].notna().mean())},
         "results": rows}, indent=2, default=float))
     return out
 
@@ -160,8 +214,9 @@ def main():
     ap.add_argument("--trials", type=int, default=config.OPTUNA_TRIALS)
     args = ap.parse_args()
     config.load_env()
+    from screensmart.early import run as run_  # saved models must name screensmart.early, not __main__
     with pd.option_context("display.width", 200, "display.max_columns", 30):
-        print(run(Paths(args.dataset), args.trials).round(3).to_string(index=False))
+        print(run_(Paths(args.dataset), args.trials).round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
