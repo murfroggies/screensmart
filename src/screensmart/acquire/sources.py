@@ -121,6 +121,7 @@ def tmdb_lookup(title: str, year: int, http: Http, auth: dict) -> dict:
         "cast": "|".join(c["name"] for c in d.get("credits", {}).get("cast", [])[:3]),
         "director": "|".join(c["name"] for c in crew if c.get("job") == "Director"),
         "collection": (d.get("belongs_to_collection") or {}).get("name", ""),
+        "poster_path": d.get("poster_path") or "",
     }
 
 

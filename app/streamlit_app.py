@@ -14,6 +14,7 @@ import functools
 import html
 import json
 import math
+from urllib.parse import quote
 import os
 import sys
 from pathlib import Path
@@ -36,15 +37,20 @@ st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide", in
 config.load_env()
 
 TIERS = ("limited", "standard", "wide")
-TIER_COLORS = {"limited": "#A78BFA", "standard": "#F5B83D", "wide": "#2DD4BF"}
+TIER_COLORS = {"limited": "#A78BFA", "standard": "#F59E0B", "wide": "#E5383B"}
 TIER_RANGE = {"limited": f"under {config.TIER_LIMITED_MAX:,} theaters",
               "standard": f"{config.TIER_LIMITED_MAX:,}–{config.TIER_WIDE_MIN - 1:,} theaters",
               "wide": f"{config.TIER_WIDE_MIN:,}+ theaters"}
-BLUE, TEAL, RED, AMBER, GREY = "#5B9DFF", "#2DD4BF", "#F87171", "#F5B83D", "#94A3B8"
-GRID = "rgba(128,128,128,0.16)"
+GOLD, CREAM = "#F5C451", "#F3EDE2"
+BLUE, TEAL, RED, AMBER, GREY = GOLD, "#34D399", "#F0544F", CREAM, "#A8A29E"  # chart roles: main, lift, drag, actual, muted
+GRID = "rgba(243,237,226,0.08)"
 COV = int(100 * config.INTERVAL_COVERAGE)
 RATINGS = config.RATINGS
 NEW = "__new__"
+SEAT_THEATERS = 100  # one seat on the screen map stands for this many theaters
+POSTER = "https://image.tmdb.org/t/p/{size}{path}"
+POSTERS = json.loads((Path(__file__).with_name("posters.json")).read_text()) \
+    if Path(__file__).with_name("posters.json").exists() else {}
 MODEL_NAMES = {"historical_lookup": "Lookup baseline", "ridge": "Ridge", "lasso": "Lasso", "random_forest": "Random forest",
                "lightgbm": "LightGBM", "xgboost": "XGBoost", "catboost": "CatBoost", "mlp": "Neural net (MLP)",
                "logistic": "Logistic regression", "svm": "SVM", "knn": "k-nearest neighbours"}
@@ -52,42 +58,146 @@ FEATURE_SETS = {"facts": "Film facts only", "facts+wikipedia": "+ Wikipedia", "f
                 "facts+youtube": "+ YouTube", "facts+reddit": "+ Reddit", "all": "+ all buzz signals",
                 "facts+critic": "+ critic scores", "all+critic": "+ all buzz + critic scores"}
 
+# Lucide icons (ISC licence), drawn inline so they take the text colour.
+ICON = {
+    "clapper": '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/>'
+               '<path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    "ticket": '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>'
+              '<path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+    "seat": '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 '
+            '0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2"/><path d="M19 18v2"/>',
+    "calendar": '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+}
+
+
+def icon(name: str, size: int = 18, color: str = CREAM) -> str:
+    """An <img> with the icon as a data URI: st.html strips inline <svg>."""
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" '
+           f'stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{ICON[name]}</svg>')
+    return (f'<img class="ss-ico" src="data:image/svg+xml;utf8,{quote(svg)}" width="{size}" height="{size}" alt="">')
+
+
 CSS = """
 <style>
-.ss-top{display:flex;justify-content:space-between;align-items:center;gap:10px 18px;flex-wrap:wrap;
-  padding:2px 0 12px;border-bottom:1px solid rgba(128,128,128,.2)}
-.ss-brand{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.3rem;display:flex;align-items:center;gap:10px}
-.ss-logo{width:30px;height:30px;border-radius:9px;display:inline-grid;place-items:center;font-size:.85rem;color:#0A0F1E;
-  background:linear-gradient(135deg,#2DD4BF,#5B9DFF)}
-.ss-h1{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.9rem;line-height:1.15;margin-top:6px}
-.ss-hero{border-radius:16px;padding:20px 22px;border:1px solid rgba(var(--tier-rgb),.45);
-  background:linear-gradient(135deg,rgba(var(--tier-rgb),.20),rgba(var(--tier-rgb),.03) 65%)}
-.ss-hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+[data-testid="stApp"]{background:
+  radial-gradient(1100px 420px at 50% -120px,rgba(229,56,59,.20),transparent 70%),
+  radial-gradient(700px 380px at 50% -60px,rgba(245,196,81,.08),transparent 70%),#0A0A0E}
+h1,h2,h3,h4,h5,h6{letter-spacing:.04em}
+/* brand bar */
+.ss-top{display:flex;align-items:center;gap:12px;padding:0 0 12px;border-bottom:1px solid rgba(243,237,226,.10)}
+.ss-brand{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.08em;display:flex;align-items:center;gap:10px;line-height:1}
+.ss-logo{width:34px;height:34px;border-radius:8px;display:inline-grid;place-items:center;color:#fff;
+  background:linear-gradient(160deg,#E5383B,#8E1B1F);box-shadow:0 0 18px rgba(229,56,59,.45)}
+.ss-h1{font-family:'Bebas Neue',sans-serif;font-size:2.6rem;letter-spacing:.05em;line-height:1;margin-top:10px}
+/* marquee hero */
+.ss-stage{position:relative;overflow:hidden;border-radius:18px;padding:34px 24px 26px;margin-top:6px;
+  background:radial-gradient(60% 90% at 50% 0,rgba(245,196,81,.16),transparent 70%),
+             linear-gradient(180deg,#1A0B0D,#0D0B10 75%);border:1px solid rgba(229,56,59,.25)}
+.ss-curtain{position:absolute;top:0;bottom:0;width:50%;z-index:2;pointer-events:none;
+  background:repeating-linear-gradient(90deg,#5E0B12 0 16px,#8E1B1F 16px 26px,#6B0E15 26px 40px);
+  box-shadow:inset 0 -40px 60px rgba(0,0,0,.55)}
+.ss-curtain.l{left:0;transform-origin:left;animation:ss-open-l 1.6s cubic-bezier(.7,0,.2,1) .15s both}
+.ss-curtain.r{right:0;transform-origin:right;animation:ss-open-r 1.6s cubic-bezier(.7,0,.2,1) .15s both}
+@keyframes ss-open-l{from{transform:scaleX(1)}to{transform:scaleX(.07)}}
+@keyframes ss-open-r{from{transform:scaleX(1)}to{transform:scaleX(.07)}}
+.ss-sign{position:relative;z-index:1;max-width:860px;margin:0 auto;text-align:center}
+.ss-bulbs{display:flex;justify-content:space-between;padding:0 6px}
+.ss-bulbs i{width:9px;height:9px;border-radius:50%;background:#F5C451;box-shadow:0 0 10px 2px rgba(245,196,81,.75);
+  animation:ss-chase 1.4s linear infinite}
+.ss-bulbs i:nth-child(3n+2){animation-delay:.47s}.ss-bulbs i:nth-child(3n){animation-delay:.94s}
+@keyframes ss-chase{0%,60%{opacity:1}70%,100%{opacity:.25;box-shadow:none}}
+.ss-board{margin:12px 0;padding:18px 18px 16px;border-radius:12px;border:2px solid rgba(245,196,81,.55);
+  background:linear-gradient(180deg,rgba(10,10,14,.92),rgba(23,22,29,.92))}
+.ss-kicker{font-size:.72rem;letter-spacing:.32em;text-transform:uppercase;color:#F5C451;font-weight:600}
+.ss-headline{font-family:'Bebas Neue',sans-serif;font-size:clamp(2.2rem,5vw,3.6rem);letter-spacing:.05em;line-height:1;
+  margin:8px 0 4px;text-shadow:0 0 24px rgba(229,56,59,.45)}
+.ss-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px;text-align:left}
+@media (max-width:760px){.ss-steps{grid-template-columns:1fr}}
+.ss-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;
+  background:rgba(243,237,226,.05);border:1px dashed rgba(243,237,226,.18);
+  animation:ss-rise .6s ease-out both}
+.ss-step:nth-child(2){animation-delay:.12s}.ss-step:nth-child(3){animation-delay:.24s}
+.ss-step-n{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#0A0A0E;background:#F5C451}
+.ss-ico{display:inline-block;vertical-align:middle}
+.ss-step b{display:block;font-size:.95rem}.ss-step span{font-size:.82rem;opacity:.72;line-height:1.4}
+@keyframes ss-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* poster rail */
+.ss-rail-h{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.06em;margin:4px 0 -4px}
+.ss-poster{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:2/3;background:#17161D;
+  box-shadow:0 10px 26px rgba(0,0,0,.55);transition:transform .25s ease,box-shadow .25s ease}
+.ss-poster:hover{transform:translateY(-4px) scale(1.02);box-shadow:0 16px 34px rgba(0,0,0,.65),0 0 0 2px rgba(245,196,81,.6)}
+.ss-poster img{width:100%;height:100%;object-fit:cover;display:block}
+.ss-poster.on{box-shadow:0 0 0 3px #F5C451,0 0 28px rgba(245,196,81,.45)}
+.ss-badge{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;font-size:.66rem;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase;color:#0A0A0E}
+.ss-noposter{display:grid;place-items:center;height:100%;padding:12px;text-align:center;color:rgba(243,237,226,.6);
+  background:repeating-linear-gradient(45deg,#17161D 0 10px,#1D1B24 10px 20px)}
+.ss-noposter b{font-family:'Bebas Neue',sans-serif;font-size:1.3rem;letter-spacing:.05em;color:#F3EDE2}
+@media (max-width:640px){.st-key-rail [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}
+  .st-key-rail [data-testid="stColumn"]{min-width:118px!important;width:118px!important;flex:0 0 118px!important}}
+/* film strip divider */
+.ss-strip{height:16px;margin:18px 0 6px;border-radius:3px;background:
+  repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) top/100% 5px no-repeat,
+  repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) bottom/100% 5px no-repeat,#2B2933}
+/* ticket */
+.ss-ticket{display:grid;grid-template-columns:118px 1fr 112px;border-radius:16px;overflow:hidden;
+  background:linear-gradient(135deg,rgba(var(--tier-rgb),.22),rgba(23,22,29,.96) 55%);border:1px solid rgba(var(--tier-rgb),.55);
+  box-shadow:0 18px 40px rgba(0,0,0,.45);animation:ss-print .55s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ss-print{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@media (max-width:700px){.ss-ticket{grid-template-columns:1fr}.ss-ticket .ss-tposter{display:none}
+  .ss-stub{border-left:none!important;border-top:2px dashed rgba(243,237,226,.25)}}
+.ss-tposter{background:#17161D}.ss-tposter img{width:100%;height:100%;object-fit:cover;display:block}
+.ss-tposter .ss-noposter{min-height:100%}
+.ss-tmain{padding:18px 20px}
+.ss-stub{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px 10px;
+  border-left:2px dashed rgba(243,237,226,.25);background:rgba(var(--tier-rgb),.14);text-align:center}
+.ss-stub:before,.ss-stub:after{content:"";position:absolute;left:-11px;width:20px;height:20px;border-radius:50%;background:#0A0A0E}
+.ss-stub:before{top:-10px}.ss-stub:after{bottom:-10px}
+.ss-admit{font-size:.62rem;letter-spacing:.3em;font-weight:700;opacity:.75}
+.ss-stub-tier{font-family:'Bebas Neue',sans-serif;font-size:2.1rem;letter-spacing:.06em;line-height:1;color:rgb(var(--tier-rgb))}
+.ss-stub small{font-size:.7rem;opacity:.75;line-height:1.3}
+.ss-verdict{font-size:1.04rem;line-height:1.5;margin-bottom:12px}
+.ss-eyebrow{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;opacity:.7;font-weight:600}
+.ss-hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding-top:12px;border-top:1px solid rgba(243,237,226,.12)}
 @media (max-width:700px){.ss-hero-grid{grid-template-columns:1fr}}
-.ss-eyebrow{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;opacity:.7;font-weight:600}
-.ss-tier{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:10px;color:#0A0F1E;
-  font-family:'Space Grotesk',sans-serif;font-size:1.75rem;font-weight:700;letter-spacing:.04em}
-.ss-big{font-family:'Space Grotesk',sans-serif;font-size:2.25rem;font-weight:700;line-height:1.1;margin-top:6px}
-.ss-sub{font-size:.88rem;opacity:.8;margin-top:6px}
-.ss-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:600;
-  background:rgba(128,128,128,.16);margin:10px 6px 0 0}
-.ss-high,.ss-ok{background:rgba(45,212,191,.2)} .ss-medium{background:rgba(245,184,61,.22)}
-.ss-low,.ss-bad{background:rgba(248,113,113,.22)}
-.ss-pbar{display:flex;height:12px;border-radius:999px;overflow:hidden;margin:16px 0 8px;background:rgba(128,128,128,.15)}
-.ss-plegend{display:flex;gap:16px;flex-wrap:wrap;font-size:.82rem}
-.ss-sw{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
-.ss-story{font-size:.95rem;line-height:1.6;margin-top:14px;padding-top:12px;border-top:1px solid rgba(128,128,128,.22)}
-.ss-actual{border-radius:14px;padding:14px 18px;border:1px dashed rgba(245,184,61,.6);background:rgba(245,184,61,.07)}
-.ss-actual-row{font-size:1rem;margin-top:6px}
-.ss-case{font-size:.9rem;line-height:1.55}
-.ss-verdict{font-size:1.02rem;line-height:1.5;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(128,128,128,.22)}
-.ss-close{margin-top:10px;font-size:.86rem;font-weight:600;color:#F5B83D}
-.ss-foot{margin-top:12px;font-size:.78rem;opacity:.65}
+.ss-big{font-family:'Bebas Neue',sans-serif;font-size:2.7rem;letter-spacing:.03em;line-height:1;margin-top:4px;color:#F5C451}
+.ss-sub{font-size:.86rem;opacity:.8;margin-top:4px}
+.ss-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:600;
+  background:rgba(243,237,226,.10);margin:8px 6px 0 0}
+.ss-high,.ss-ok{background:rgba(52,211,153,.2)} .ss-medium{background:rgba(245,158,11,.24)}
+.ss-low,.ss-bad{background:rgba(240,84,79,.25)}
 .ss-chip[title],.ss-sub[title]{cursor:help}
-.ss-empty{border-radius:16px;padding:20px 22px;border:1px dashed rgba(128,128,128,.45);background:rgba(128,128,128,.06)}
-.ss-empty-title{font-family:'Space Grotesk',sans-serif;font-size:1.35rem;font-weight:700;margin:6px 0 10px}
-.ss-empty ul{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:.98rem}
-.ss-done{opacity:.55} .ss-todo{font-weight:600}
+.ss-pbar{display:flex;height:10px;border-radius:999px;overflow:hidden;margin:14px 0 8px;background:rgba(243,237,226,.08)}
+.ss-pbar div{animation:ss-grow .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+@keyframes ss-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ss-plegend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem}
+.ss-sw{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.ss-close{margin-top:8px;font-size:.84rem;font-weight:600;color:#F59E0B}
+.ss-story{font-size:.9rem;line-height:1.6;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,237,226,.12)}
+.ss-foot{margin-top:10px;font-size:.74rem;opacity:.6}
+/* screen map */
+.ss-room{border-radius:16px;padding:18px 16px 14px;background:linear-gradient(180deg,#121117,#0D0C11);
+  border:1px solid rgba(243,237,226,.08)}
+.ss-screen{height:14px;width:78%;margin:0 auto 4px;border-radius:50% 50% 6px 6px/100% 100% 6px 6px;
+  background:linear-gradient(180deg,#FFF7E0,#F5C451);box-shadow:0 0 30px 6px rgba(245,196,81,.35)}
+.ss-beam{height:34px;width:78%;margin:0 auto 6px;clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);
+  background:linear-gradient(180deg,rgba(245,196,81,.18),transparent)}
+.ss-seats{display:grid;grid-template-columns:repeat(4,1fr) 18px repeat(4,1fr);gap:7px 6px;max-width:420px;margin:0 auto}
+.ss-seat{height:16px;border-radius:5px 5px 3px 3px;background:rgba(243,237,226,.08);border-bottom:3px solid rgba(243,237,226,.05)}
+.ss-seat.on{background:rgb(var(--tier-rgb));border-bottom-color:rgba(0,0,0,.35);box-shadow:0 0 10px rgba(var(--tier-rgb),.55);
+  animation:ss-seat .35s ease-out both}
+@keyframes ss-seat{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.ss-room-cap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;font-size:.78rem;opacity:.75;margin-top:12px}
+/* actual result, empty state */
+.ss-actual{border-radius:14px;padding:12px 16px;border:1px dashed rgba(245,196,81,.55);background:rgba(245,196,81,.06)}
+.ss-actual-row{font-size:.98rem;margin-top:4px}
+.ss-empty{border-radius:16px;padding:22px;border:2px dashed rgba(243,237,226,.18);background:rgba(243,237,226,.03)}
+.ss-empty-title{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.05em;margin:4px 0 10px}
+.ss-empty ul{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:1rem}
+.ss-done{opacity:.5} .ss-todo{font-weight:600}
+.ss-case{font-size:.9rem;line-height:1.55}
+.ss-credit{margin-top:28px;padding-top:12px;border-top:1px solid rgba(243,237,226,.08);font-size:.72rem;opacity:.5}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 """
 
@@ -236,7 +346,7 @@ for k in [k for k in st.session_state if k.startswith("f_") or k in ("pick", "yt
 
 
 def header():
-    st.html('<div class="ss-top"><div class="ss-brand"><span class="ss-logo">▶</span>ScreenSmart</div></div>')
+    st.html(f'<div class="ss-top"><div class="ss-brand"><span class="ss-logo">{icon("clapper", 19, "#FFFFFF")}</span>ScreenSmart</div></div>')
     if paths.is_demo:
         st.warning("Demo data (synthetic films).", icon=":material/science:")
 
@@ -250,7 +360,7 @@ FIELDS = {
     "trends_peak": None, "trends_mean": None, "trends_slope": None,
     "yt_views": None, "yt_likes": None, "yt_comments": None, "yt_days_before": None,
     "reddit_posts": None, "reddit_comments": None, "reddit_sentiment": None,
-    "n_openings": None, "n_major": None, "n_same_genre": None,
+    "n_openings": None, "n_major": None, "n_same_genre": None, "poster": None,
 }
 SIGNALS = ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
            "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
@@ -290,6 +400,7 @@ def load_example(film_id: str):
     s["yt_url"] = ""
     for k in NOTES:
         s.pop(k, None)
+    s["f_poster"] = POSTERS.get(film_id, {}).get("poster")
     s["example_actual"] = {"film_id": film_id, "opening": float(r["opening_gross"]), "tier": r["tier"],
                            "peak": int(r["peak_theaters"]), "title": r["title"]}
 
@@ -304,6 +415,11 @@ def on_pick():
     s["yt_url"] = ""
     for k in NOTES + ("example_actual",):
         s.pop(k, None)
+
+
+def pick_film(film_id: str):
+    st.session_state["pick"] = film_id
+    load_example(film_id)
 
 
 def init_form():
@@ -327,6 +443,7 @@ def apply_tmdb(t: dict):
     s["f_budget_m"] = float(t["budget"]) / 1e6 if t.get("budget") else None
     s["f_cast"] = ", ".join(x for x in t["cast"].split("|") if x)
     s["f_director"] = t["director"].split("|")[0]
+    s["f_poster"] = t.get("poster_path") or None
     coll = t.get("collection") or ""
     s["f_collection"] = "(none)" if not coll else coll if coll in fc.known_collections() else "(new franchise not in data)"
 
@@ -395,8 +512,9 @@ def film_form():
     filled = sum(s.get(f"f_{k}") is not None for k in ("wiki_views_28d", "yt_views", "trends_peak", "reddit_posts"))
     tmdb_key, yt_key = bool(os.environ.get("TMDB_API_KEY")), bool(os.environ.get("YOUTUBE_API_KEY"))
     with st.container(border=True):
-        st.markdown("#### Film profile")
-        basics, buzz, comp = st.tabs(["Film", f"Buzz · {filled}/4", "Competition"])
+        st.markdown("#### 1 · The film")
+        basics, buzz, comp = st.tabs([":material/movie: Film", f":material/campaign: Buzz · {filled}/4",
+                                      ":material/event: Same weekend"])
         with basics:
             a, b = st.columns([3, 1.4], vertical_alignment="bottom")
             a.text_input("Title *", key="f_title", placeholder="e.g. Dune: Part Two")
@@ -532,40 +650,115 @@ def runner_up(r) -> tuple[str, float]:
     return t, float(p)
 
 
-def hero(r):
+def poster_url(path: str | None, size: str = "w342") -> str | None:
+    return POSTER.format(size=size, path=path) if path else None
+
+
+def poster_html(path: str | None, title: str, tier: str | None = None, on: bool = False) -> str:
+    img = (f'<img src="{poster_url(path)}" alt="{esc(title)} poster" loading="lazy">' if path else
+           f'<div class="ss-noposter"><div>{icon("clapper", 30)}<br><b>{esc(title)}</b></div></div>')
+    badge = (f'<span class="ss-badge" style="background:{TIER_COLORS[tier]}">{tier}</span>' if tier else "")
+    return f'<div class="ss-poster{" on" if on else ""}">{img}{badge}</div>'
+
+
+def hero(r, film):
     p = r.proba
-    segs = "".join(f'<div style="width:{100 * p[t]:.1f}%;background:{TIER_COLORS[t]}"></div>' for t in TIERS)
+    segs = "".join(f'<div style="width:{100 * p[t]:.1f}%;background:{TIER_COLORS[t]};animation-delay:{.15 * i:.2f}s"></div>'
+                   for i, t in enumerate(TIERS))
     legend = "".join(f'<span><i class="ss-sw" style="background:{TIER_COLORS[t]}"></i>{t.title()} '
                      f'<b>{p[t]:.0%}</b></span>' for t in TIERS)
     t2, p2 = runner_up(r)
     close = (f'<div class="ss-close">Close call: {t2} is {p2:.0%} likely.</div>' if p2 >= 0.25 else "")
     drivers = story(r)
     hit = m["stage1"]["interval"]["coverage_%"]
-    st.html(f"""<div class="ss-hero" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
-      <div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak, about
-        <b>{money(r.point)}</b> on opening weekend.</div>
-      <div class="ss-hero-grid">
-        <div><div class="ss-eyebrow">Recommended release</div>
-          <div class="ss-tier" style="background:{TIER_COLORS[r.tier]}">{r.tier.upper()}</div>
-          <div class="ss-sub">{TIER_RANGE[r.tier]} at peak</div>
-          <span class="ss-chip" title="Chance this tier is the right one, from the tier model.">{p[r.tier]:.0%} probability</span><span
-            class="ss-chip ss-{r.confidence.lower()}" title="High: at least 75% likely. Medium: 50–75%. Low: under 50%."
-            >{r.confidence} confidence</span></div>
-        <div><div class="ss-eyebrow">Expected opening weekend</div>
-          <div class="ss-big">{money(r.point)}</div>
-          <div class="ss-sub" title="On 2024 films, ranges built this way held the real opening {hit:.0f}% of the time."
-            >{COV}% range {money(r.low)} – {money(r.high)}</div></div>
+    path = st.session_state.get("f_poster")
+    art = (f'<img src="{poster_url(path)}" alt="">' if path else
+           f'<div class="ss-noposter"><div>{icon("clapper", 28)}</div></div>')
+    st.html(f"""<div class="ss-ticket" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
+      <div class="ss-tposter">{art}</div>
+      <div class="ss-tmain">
+        <div class="ss-eyebrow">2 · Screen plan · {esc(film['title'])}</div>
+        <div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak, about
+          <b>{money(r.point)}</b> on opening weekend.</div>
+        <div class="ss-hero-grid">
+          <div><div class="ss-eyebrow">Expected opening weekend</div>
+            <div class="ss-big">{money(r.point)}</div>
+            <div class="ss-sub" title="On 2024 films, ranges built this way held the real opening {hit:.0f}% of the time."
+              >{COV}% range {money(r.low)} – {money(r.high)}</div></div>
+          <div><div class="ss-eyebrow">How sure</div>
+            <span class="ss-chip" title="Chance this tier is the right one, from the tier model.">{p[r.tier]:.0%} probability</span><span
+              class="ss-chip ss-{r.confidence.lower()}" title="High: at least 75% likely. Medium: 50–75%. Low: under 50%."
+              >{r.confidence} confidence</span>{close}</div>
+        </div>
+        <div class="ss-pbar">{segs}</div><div class="ss-plegend">{legend}</div>
+        {f'<div class="ss-story">{drivers}</div>' if drivers else ''}
+        <div class="ss-foot">Advisory: the booking decision stays with you.</div>
       </div>
-      <div class="ss-pbar">{segs}</div><div class="ss-plegend">{legend}</div>{close}
-      {f'<div class="ss-story">{drivers}</div>' if drivers else ''}
-      <div class="ss-foot">Advisory: the booking decision stays with you.</div></div>""")
+      <div class="ss-stub"><span class="ss-admit">ADMIT</span><span class="ss-stub-tier">{r.tier.upper()}</span>
+        <small>{TIER_RANGE[r.tier]}<br>{film['release_date']:%d %b %Y}</small>{icon("ticket", 22, TIER_COLORS[r.tier])}</div>
+    </div>""")
+
+
+@st.cache_data(show_spinner=False)
+def tier_peaks(ds: str) -> dict:
+    t = fc.table[fc.table["split"] != "test"]
+    return t.groupby("tier")["peak_theaters"].median().round(-2).astype(int).to_dict()
+
+
+def seat_map(r):
+    """The recommendation as an auditorium: each seat is SEAT_THEATERS theaters, lit up to a typical
+    peak for the recommended tier."""
+    peak = tier_peaks(ds).get(r.tier, config.TIER_WIDE_MIN)
+    lit, seats = min(48, max(1, round(peak / SEAT_THEATERS))), []
+    for i in range(48):
+        if i % 8 == 4:
+            seats.append("<span></span>")  # aisle
+        on = i < lit
+        seats.append(f'<i class="ss-seat{" on" if on else ""}"'
+                     + (f' style="animation-delay:{i * 22}ms"' if on else "") + "></i>")
+    st.html(f"""<div class="ss-room" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
+      <div class="ss-screen"></div><div class="ss-beam"></div>
+      <div class="ss-seats">{''.join(seats)}</div>
+      <div class="ss-room-cap"><span>{icon("seat", 14)} 1 seat = {SEAT_THEATERS} theaters</span>
+        <span>Typical {r.tier} release: <b>{peak:,}</b> theaters at peak</span></div></div>""")
 
 
 def empty_state(missing: list[str]):
     items = "".join(f'<li class="{"ss-todo" if name in missing else "ss-done"}">'
                     f'{"○" if name in missing else "✓"} {name}</li>' for _, name in REQUIRED)
-    st.html(f"""<div class="ss-empty"><div class="ss-eyebrow">Recommendation</div>
+    st.html(f"""<div class="ss-empty"><div class="ss-eyebrow">2 · Screen plan</div>
       <div class="ss-empty-title">Needed for a forecast</div><ul>{items}</ul></div>""")
+
+
+def marquee():
+    bulbs = "<i></i>" * 26
+    steps = [("clapper", "Pick a film", "Tap a 2024 poster below, or start a new film with title, date, distributor "
+                                       "and genre."),
+             ("seat", "Get the screen plan", "Limited, standard or wide, with the expected opening weekend and why."),
+             ("calendar", "Plan the weekend", "Add films to the weekend slate and compare them side by side.")]
+    cards = "".join(f'<div class="ss-step"><span class="ss-step-n">{icon(ic, 18, "#0A0A0E")}</span><div><b>{i}. {h}</b>'
+                    f'<span>{b}</span></div></div>' for i, (ic, h, b) in enumerate(steps, 1))
+    st.html(f"""<div class="ss-stage"><div class="ss-curtain l"></div><div class="ss-curtain r"></div>
+      <div class="ss-sign"><div class="ss-bulbs">{bulbs}</div>
+        <div class="ss-board"><div class="ss-kicker">Now planning · US theatrical releases</div>
+          <div class="ss-headline">How wide should this film open?</div></div>
+        <div class="ss-bulbs">{bulbs}</div>
+        <div class="ss-steps">{cards}</div></div></div>""")
+
+
+def poster_rail(n: int = 8):
+    t = test_films()
+    wide = t[t["tier"] == "wide"]
+    wide = pd.concat([wide[wide["film_id"] == "dune-part-two-2024"], wide[wide["film_id"] != "dune-part-two-2024"]])
+    picks = pd.concat([wide.head(4), t[t["tier"] == "standard"].head(2), t[t["tier"] == "limited"].head(2)])
+    st.html(f'<div class="ss-rail-h">{icon("ticket", 22, GOLD)} Now showing · 2024 releases</div>')
+    cols = st.container(key="rail").columns(n)
+    for col, row in zip(cols, picks.head(n).itertuples()):
+        with col:
+            st.html(poster_html(POSTERS.get(row.film_id, {}).get("poster"), row.title, row.tier,
+                                on=st.session_state.get("pick") == row.film_id))
+            st.button(row.title, key=f"rail_{row.film_id}", on_click=pick_film, args=(row.film_id,),
+                      width="stretch", type="tertiary")
 
 
 def actual_card(r, ex):
@@ -583,7 +776,7 @@ def actual_card(r, ex):
 def range_chart(r, ex):
     comps = r.comparables
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0, 0], mode="lines", line=dict(width=24, color="rgba(91,157,255,0.30)"),
+    fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0, 0], mode="lines", line=dict(width=24, color="rgba(245,196,81,0.22)"),
                              hoverinfo="skip", showlegend=False))
     fig.add_trace(go.Scatter(x=[r.low, r.high], y=[0.55, 0.55], mode="text", text=[money(r.low), money(r.high)],
                              hoverinfo="skip", showlegend=False))
@@ -595,7 +788,7 @@ def range_chart(r, ex):
             customdata=np.stack([comps["title"], comps["year"], comps["tier"]], axis=-1),
             hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Opened %{x:$,.0f} · %{customdata[2]}<extra></extra>"))
     fig.add_trace(go.Scatter(x=[r.point], y=[0], mode="markers", name="Forecast",
-                             marker=dict(size=20, symbol="diamond", color=BLUE, line=dict(width=2, color="white")),
+                             marker=dict(size=20, symbol="diamond", color=GOLD, line=dict(width=2, color="#0A0A0E")),
                              hovertemplate="Forecast %{x:$,.0f}<extra></extra>"))
     xs = [r.low, r.high] + list(comps["opening_$M"] * 1e6 if len(comps) else [])
     if ex:
@@ -639,7 +832,8 @@ def driver_chart(r, k: int = 8):
 
 
 def slate_row(film, r) -> dict:
-    return {"Film": film["title"], "Release date": film["release_date"].date(), "Distributor": film["distributor"],
+    return {"Poster": poster_url(st.session_state.get("f_poster"), "w92"), "Film": film["title"],
+            "Release date": film["release_date"].date(), "Distributor": film["distributor"],
             "Tier": r.tier, "Probability": float(r.proba[r.tier]), "Confidence": r.confidence,
             "Forecast": float(r.point), "Low": float(r.low), "High": float(r.high)}
 
@@ -647,7 +841,7 @@ def slate_row(film, r) -> dict:
 def add_to_slate(row: dict):
     slate = st.session_state.setdefault("slate", [])
     slate[:] = [x for x in slate if x["Film"] != row["Film"]] + [row]
-    st.toast(f"Added {row['Film']} to Compare.", icon=":material/playlist_add_check:")
+    st.toast(f"{row['Film']} added to the weekend slate.", icon=":material/confirmation_number:")
 
 
 def summary_html(film, r, ex) -> str:
@@ -660,15 +854,19 @@ def summary_html(film, r, ex) -> str:
     actual = (f"<p><b>Actual:</b> {money(ex['opening'])} opening, peak {ex['peak']:,} theaters, released "
               f"{ex['tier']}.</p>" if ex else "")
     t2, p2 = runner_up(r)
+    url = poster_url(st.session_state.get("f_poster"), "w185")
+    poster = f'<img src="{url}" alt="" style="width:120px;border-radius:8px;float:right;margin:0 0 12px 16px">' if url else ""
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>ScreenSmart · {esc(film['title'])}</title>
-<style>body{{font-family:Inter,Arial,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;color:#0F172A}}
-h1{{margin:0 0 4px}}table{{border-collapse:collapse;width:100%;margin:8px 0 20px}}
-td,th{{border-bottom:1px solid #D3DBE8;padding:6px 8px;text-align:left}}.k{{color:#475569}}
-.box{{border:1px solid #D3DBE8;border-radius:12px;padding:14px 18px;margin:16px 0}}</style></head><body>
+<style>body{{font-family:Inter,Arial,sans-serif;max-width:760px;margin:32px auto;padding:0 16px;color:#16141A}}
+h1{{margin:0 0 4px;letter-spacing:.02em}}table{{border-collapse:collapse;width:100%;margin:8px 0 20px}}
+td,th{{border-bottom:1px solid #E2DDD3;padding:6px 8px;text-align:left}}.k{{color:#5B5560}}
+.box{{border:2px dashed #C9C1B3;border-radius:14px;padding:14px 18px;margin:16px 0;background:#FBF8F2}}
+.tier{{display:inline-block;padding:2px 10px;border-radius:6px;background:{TIER_COLORS[r.tier]};color:#fff;font-weight:700}}</style>
+</head><body>{poster}
 <h1>{esc(film['title'])}</h1>
 <p class="k">{film['release_date']:%d %b %Y} · {esc(film['distributor'])} · {esc(', '.join(film['genres']))} ·
 {esc(film['certification'])} · {film['runtime']} min</p>
-<div class="box"><p><b>Recommended release: {r.tier.upper()}</b> ({TIER_RANGE[r.tier]} at peak) ·
+<div class="box"><p><span class="tier">{r.tier.upper()}</span> {TIER_RANGE[r.tier]} at peak ·
 {r.proba[r.tier]:.0%} probability · {r.confidence} confidence. Next most likely: {t2} ({p2:.0%}).</p>
 <p><b>Expected opening weekend: {money(r.point)}</b> · {COV}% range {money(r.low)} – {money(r.high)}</p>{actual}</div>
 <h3>Drivers</h3><table><tr><th>Factor</th><th>Effect</th></tr>{rows}</table>
@@ -691,25 +889,32 @@ def results(film, overrides, ex):
         with st.expander("Technical details"):
             st.exception(err)
         return
-    hero(r)
+    hero(r, film)
     a, b = st.columns(2)
-    a.button("Add to comparison", on_click=add_to_slate, args=(slate_row(film, r),), icon=":material/playlist_add:",
-             width="stretch")
+    a.button("Add to weekend slate", on_click=add_to_slate, args=(slate_row(film, r),),
+             icon=":material/confirmation_number:", width="stretch", type="primary")
     b.download_button("Download summary", summary_html(film, r, ex), f"screensmart_{film['title'][:40]}.html",
                       mime="text/html", icon=":material/download:", width="stretch", on_click="ignore")
     if ex:
         actual_card(r, ex)
+    st.markdown("##### Screen map", help=f"Lights up a typical peak for the recommended tier. Tiers: limited "
+                                          f"{TIER_RANGE['limited']}, standard {TIER_RANGE['standard']}, "
+                                          f"wide {TIER_RANGE['wide']}.")
+    seat_map(r)
     st.markdown(f"##### Forecast and {COV}% range")
     range_chart(r, ex)
     if len(r.drivers):
-        st.markdown("##### Drivers", help="Starts from a typical film and applies each factor in turn. "
-                                          "Effects multiply, so +50% then −20% gives +20%.")
+        st.markdown("##### What moved the forecast", help="Starts from a typical film and applies each factor in turn. "
+                                                          "Effects multiply, so +50% then −20% gives +20%.")
         driver_chart(r)
     st.markdown("##### Similar past films")
-    cmp = r.comparables.rename(columns={"title": "Film", "year": "Year", "distributor": "Distributor",
-                                        "opening_$M": "Opening", "peak_theaters": "Peak theaters", "tier": "Tier"})
-    cmp = cmp[["Film", "Year", "Tier", "Opening", "Peak theaters", "Distributor"]]
-    st.dataframe(cmp, hide_index=True, width="stretch", column_config={
+    cmp = r.comparables.assign(Poster=[poster_url(POSTERS.get(f, {}).get("poster"), "w92")
+                                       for f in r.comparables["film_id"]])
+    cmp = cmp.rename(columns={"title": "Film", "year": "Year", "distributor": "Distributor",
+                              "opening_$M": "Opening", "peak_theaters": "Peak theaters", "tier": "Tier"})
+    cmp = cmp[["Poster", "Film", "Year", "Tier", "Opening", "Peak theaters", "Distributor"]]
+    st.dataframe(cmp, hide_index=True, width="stretch", row_height=64, column_config={
+        "Poster": st.column_config.ImageColumn("", width=44),
         "Year": st.column_config.NumberColumn(format="%d"),
         "Opening": st.column_config.NumberColumn(format="$%.1fM"),
         "Peak theaters": st.column_config.ProgressColumn(format="%d", min_value=0,
@@ -718,13 +923,15 @@ def results(film, overrides, ex):
 
 def page_forecast():
     init_form()
-    page_title("Forecast")
+    marquee()
+    poster_rail()
+    st.html('<div class="ss-strip"></div>')
     test = test_films().set_index("film_id")
     pick, _ = st.columns([2, 3])
-    pick.selectbox("Start from", [NEW] + test.index.tolist(), key="pick", on_change=on_pick,
+    pick.selectbox("Or choose any film", [NEW] + test.index.tolist(), key="pick", on_change=on_pick,
                    format_func=lambda i: "＋ New film" if i == NEW else
                    f"{test.loc[i, 'title']} · 2024 · opened {test.loc[i, 'tier']}",
-                   help="Pick a 2024 film to compare the forecast with what happened, or start a new one.")
+                   help="A 2024 film shows the forecast next to what really happened. New film starts a blank form.")
     left, right = st.columns([0.92, 1.08], gap="large")
     with left:
         film_form()
@@ -733,12 +940,16 @@ def page_forecast():
         results(film, overrides, ex)
 
 
-# ----------------------------------------------------------------------------- compare page
+# ----------------------------------------------------------------------------- weekend slate page
 def page_compare():
-    page_title("Compare")
+    page_title("Weekend slate")
     slate = st.session_state.get("slate", [])
     if not slate:
-        st.info("No films yet. Use **Add to comparison** on the Forecast page.", icon=":material/playlist_add:")
+        st.html(f"""<div class="ss-empty"><div class="ss-eyebrow">3 · Plan the weekend</div>
+          <div class="ss-empty-title">No films on the slate yet</div>
+          <ul><li>{icon("ticket", 16)} Open <b>Plan a release</b>, pick a film, then press <b>Add to weekend slate</b>.</li>
+          </ul></div>""")
+        st.page_link(PAGES["forecast"], label="Plan a release", icon=":material/theaters:")
         return
     df = pd.DataFrame(slate).sort_values(["Release date", "Forecast"], ascending=[True, False]).reset_index(drop=True)
     fig = go.Figure()
@@ -761,7 +972,9 @@ def page_compare():
     show = df.assign(Probability=100 * df["Probability"], Tier=df["Tier"].str.title(),
                      **{c: df[c].map(money) for c in ("Forecast", "Low", "High")})
     sel = st.dataframe(show, hide_index=True, width="stretch", on_select="rerun", selection_mode="multi-row",
-                       column_config={"Probability": st.column_config.ProgressColumn(format="%.0f%%", min_value=0,
+                       row_height=64,
+                       column_config={"Poster": st.column_config.ImageColumn("", width=44),
+                                      "Probability": st.column_config.ProgressColumn(format="%.0f%%", min_value=0,
                                                                                     max_value=100),
                                       "Low": f"{COV}% low", "High": f"{COV}% high"})
     a, b, c = st.columns(3)
@@ -769,11 +982,11 @@ def page_compare():
     if a.button(f"Remove selected ({len(chosen)})", disabled=not chosen, icon=":material/delete:", width="stretch"):
         st.session_state["slate"] = [x for x in slate if x["Film"] not in chosen]
         st.rerun()
-    if b.button("Clear all", icon=":material/clear_all:", width="stretch"):
+    if b.button("Clear the slate", icon=":material/clear_all:", width="stretch"):
         st.session_state["slate"] = []
         st.rerun()
-    c.download_button("Download CSV", df.to_csv(index=False), "screensmart_comparison.csv", mime="text/csv",
-                      icon=":material/download:", width="stretch", on_click="ignore")
+    c.download_button("Download CSV", df.drop(columns="Poster").to_csv(index=False), "screensmart_slate.csv",
+                      mime="text/csv", icon=":material/download:", width="stretch", on_click="ignore")
 
 
 # ----------------------------------------------------------------------------- accuracy page
@@ -853,7 +1066,7 @@ def page_performance():
         cm = np.array(t["confusion_matrix"])
         fig = go.Figure(go.Heatmap(z=cm, x=[x.title() for x in TIERS], y=[x.title() for x in TIERS], text=cm,
                                    texttemplate="%{text}", textfont=dict(size=17, color="#FFFFFF"),
-                                   colorscale=[[0, "#334155"], [1, "#0E8F82"]], xgap=3, ygap=3,
+                                   colorscale=[[0, "#211F28"], [1, "#B3222B"]], xgap=3, ygap=3,
                                    showscale=False, hovertemplate="Actual %{y}, recommended %{x}: %{z} films<extra></extra>"))
         chart(fig, 330, xaxis=dict(title="Recommended", side="top", showgrid=False),
               yaxis=dict(title="Actual", autorange="reversed", showgrid=False), margin=dict(l=8, r=8, t=50, b=8))
@@ -1183,17 +1396,22 @@ def page_card():
 
 
 # ----------------------------------------------------------------------------- navigation
+PAGES = {
+    "forecast": st.Page(safe(page_forecast), title="Plan a release", icon=":material/theaters:", default=True),
+    "slate": st.Page(safe(page_compare), title="Weekend slate", icon=":material/confirmation_number:", url_path="slate"),
+}
 pages = {
-    "": [st.Page(safe(page_forecast), title="Forecast", icon=":material/movie:", default=True),
-         st.Page(safe(page_compare), title="Compare", icon=":material/compare_arrows:", url_path="compare")],
-    "Evidence": [
+    "": [PAGES["forecast"], PAGES["slate"]],
+    "Behind the forecast": [
         st.Page(safe(page_performance), title="Accuracy", icon=":material/target:", url_path="accuracy"),
-        st.Page(safe(page_buzz), title="Buzz", icon=":material/trending_up:", url_path="buzz"),
+        st.Page(safe(page_buzz), title="Audience buzz", icon=":material/campaign:", url_path="buzz"),
         st.Page(safe(page_causal), title="Going wide", icon=":material/open_in_full:", url_path="going-wide"),
         st.Page(safe(page_fairness), title="Fairness", icon=":material/balance:", url_path="fairness"),
-        st.Page(safe(page_data), title="Data", icon=":material/database:", url_path="data"),
-        st.Page(safe(page_card), title="Model card", icon=":material/description:", url_path="model-card")],
+        st.Page(safe(page_data), title="Box office data", icon=":material/movie_filter:", url_path="data"),
+        st.Page(safe(page_card), title="Model card", icon=":material/badge:", url_path="model-card")],
 }
 page = st.navigation(pages, position="top")
 header()
 page.run()
+st.html('<div class="ss-credit">Posters and film details from TMDB. This product uses the TMDB API but is not '
+        'endorsed or certified by TMDB.</div>')

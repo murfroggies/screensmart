@@ -1,32 +1,23 @@
-# Dashboard look. Streamlit reads this from the repo root, locally and on Community Cloud.
+# Dashboard look: a dark auditorium with marquee red and bulb gold. Streamlit reads this from the repo root,
+# locally and on Community Cloud. Dark only: the cinema styling in app/streamlit_app.py assumes it.
 [theme]
 base = "dark"
+primaryColor = "#E5383B"
+backgroundColor = "#0A0A0E"
+secondaryBackgroundColor = "#17161D"
+textColor = "#F3EDE2"
+borderColor = "#2B2933"
+dataframeHeaderBackgroundColor = "#17161D"
+linkColor = "#F5C451"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-headingFont = "Space Grotesk:https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+headingFont = "Bebas Neue:https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap"
 codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-headingFontWeights = [700, 650, 600, 600, 600, 600]
-baseRadius = "0.6rem"
-buttonRadius = "0.6rem"
+headingFontWeights = [400, 400, 400, 400, 400, 400]
+headingFontSizes = ["3rem", "2.2rem", "1.75rem", "1.5rem", "1.35rem", "1.2rem"]
+baseRadius = "0.5rem"
+buttonRadius = "0.5rem"
 showWidgetBorder = true
-chartCategoricalColors = ["#5B9DFF", "#2DD4BF", "#F5B83D", "#A78BFA", "#F87171", "#94A3B8"]
-
-[theme.dark]
-primaryColor = "#2DD4BF"
-backgroundColor = "#0A0F1E"
-secondaryBackgroundColor = "#131B31"
-textColor = "#E7ECF5"
-borderColor = "#24304D"
-dataframeHeaderBackgroundColor = "#131B31"
-linkColor = "#7DB4FF"
-
-[theme.light]
-primaryColor = "#0E8F82"
-backgroundColor = "#F6F8FC"
-secondaryBackgroundColor = "#E8EDF6"
-textColor = "#0F172A"
-borderColor = "#D3DBE8"
-dataframeHeaderBackgroundColor = "#E8EDF6"
-linkColor = "#1D5FD1"
+chartCategoricalColors = ["#F5C451", "#E5383B", "#A78BFA", "#F59E0B", "#38BDF8", "#A8A29E"]
 
 [client]
 toolbarMode = "minimal"

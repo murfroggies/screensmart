@@ -117,7 +117,7 @@ class Forecaster:
         d[(self.table["film_id"] == exclude).to_numpy()] = np.inf
         idx = np.argsort(d)[:k]
         t = self.table.iloc[idx]
-        return pd.DataFrame({"title": t["title"].to_numpy(), "year": t["year"].to_numpy(),
+        return pd.DataFrame({"film_id": t["film_id"].to_numpy(), "title": t["title"].to_numpy(), "year": t["year"].to_numpy(),
                              "distributor": t["distributor"].to_numpy(),
                              "opening_$M": (t["opening_gross"] / 1e6).round(2).to_numpy(),
                              "peak_theaters": t["peak_theaters"].astype(int).to_numpy(),

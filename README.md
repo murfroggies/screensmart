@@ -131,7 +131,9 @@ start, so **keep this repo private**: the bundle holds film-level box office dat
 Streamlit Cloud installs `app/requirements.txt` (it looks next to the entrypoint first) and `packages.txt`. That list
 leaves out the training-only libraries and uses `xgboost-cpu`, so the hosted app downloads about 300 MB instead of
 about 700 MB on each boot. Keep its versions in step with `requirements.txt`. The app adds `src/` to the import path itself.
-The look (light and dark themes, fonts) lives in `.streamlit/config.toml`.
+The look (a dark cinema theme and its fonts) lives in `.streamlit/config.toml`, with the cinema styling in the app.
+Posters come from `app/posters.json`, built from the cached TMDb ids by `python scripts/fetch_posters.py` (rerun it
+after collecting new films). The app loads the images from TMDb's image server, so it needs no key for them.
 
 Each push restarts the hosted app, and a browser tab left open across a restart can show
 "Importing a module script failed" on every input. Reloading the page fixes it, so avoid pushing just before a demo.
