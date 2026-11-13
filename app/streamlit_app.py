@@ -172,6 +172,8 @@ h1,h2,h3,h4,h5,h6{letter-spacing:.04em}
 @keyframes ss-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .ss-plegend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem}
 .ss-sw{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
+.ss-early{margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:.84rem;line-height:1.45;
+  background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4)}
 .ss-close{margin-top:8px;font-size:.84rem;font-weight:600;color:#F59E0B}
 .ss-story{font-size:.9rem;line-height:1.6;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,237,226,.12)}
 .ss-foot{margin-top:10px;font-size:.74rem;opacity:.6}
@@ -474,6 +476,10 @@ def do_wiki():
     if not w:
         s["wiki_note"] = "No matching Wikipedia article, or no page views yet."
         return
+    if not w.get("complete", True):
+        s["wiki_note"] = (f"Found “{w['article']}”. Its 4 weeks before release end on {w['complete_on']:%d %b %Y}; "
+                          "fetch again then. Until then Wikipedia counts as blank.")
+        return
     for k in ("wiki_views_28d", "wiki_views_7d", "wiki_growth"):
         s[f"f_{k}"] = w[k]
     s["wiki_note"] = f"From the article “{w['article']}” ({w['days']} days of data)."
@@ -584,8 +590,12 @@ def film_form():
                 b.number_input("Reddit sentiment", -1.0, 1.0, key="f_reddit_sentiment", step=0.05,
                                help="−1 very negative, 0 neutral, 1 very positive.")
         with comp:
+            future = pd.Timestamp(s["f_release_date"]) > fc.calendar_end
+            if future:
+                st.caption(f"The release calendar ends {fc.calendar_end:%b %Y}. Blank boxes count as a typical "
+                           "weekend; type in the films you know are opening.")
             a, b, c = st.columns(3)
-            blank = "Leave blank to use the release calendar."
+            blank = ("Leave blank for a typical weekend." if future else "Leave blank to use the release calendar.")
             a.number_input("Films opening", 0, 40, key="f_n_openings", help=blank)
             b.number_input("Major-studio openings", 0, 20, key="f_n_major", help=blank)
             c.number_input("Same-genre openings", 0, 20, key="f_n_same_genre", help=blank)
@@ -671,6 +681,14 @@ def hero(r, film):
     close = (f'<div class="ss-close">Close call: {t2} is {p2:.0%} likely.</div>' if p2 >= 0.25 else "")
     drivers = story(r)
     hit = m["stage1"]["interval"]["coverage_%"]
+    days_out = (film["release_date"].normalize() - pd.Timestamp.today().normalize()).days
+    no_buzz = all(st.session_state.get(f"f_{k}") is None for k in ("wiki_views_28d", "trends_peak", "yt_views",
+                                                                      "reddit_posts"))
+    early = (f'<div class="ss-early"><b>Early estimate · {days_out} days to release.</b> Buzz is still building and the '
+             f'model learned from buzz up to the day before release. '
+             + ('With no buzz entered it reads the film as little known, so the opening is likely too low; the tier '
+                'holds up better. ' if no_buzz else '')
+             + 'Rerun in the final week.</div>' if days_out > 1 and "film_id" not in film else "")
     path = st.session_state.get("f_poster")
     art = (f'<img src="{poster_url(path)}" alt="">' if path else
            f'<div class="ss-noposter"><div>{icon("clapper", 28)}</div></div>')
@@ -678,7 +696,7 @@ def hero(r, film):
       <div class="ss-tposter">{art}</div>
       <div class="ss-tmain">
         <div class="ss-eyebrow">2 · Screen plan · {esc(film['title'])}</div>
-        <div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak, about
+        {early}<div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak, about
           <b>{money(r.point)}</b> on opening weekend.</div>
         <div class="ss-hero-grid">
           <div><div class="ss-eyebrow">Expected opening weekend</div>

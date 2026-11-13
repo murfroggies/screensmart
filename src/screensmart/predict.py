@@ -36,6 +36,9 @@ class Forecast:
     features: pd.Series
 
 
+COMPETITION = ["n_openings_same_weekend", "n_major_openings_same_weekend", "n_same_genre_same_weekend"]
+
+
 class Forecaster:
     def __init__(self, paths: Paths):
         self.paths = paths
@@ -43,6 +46,8 @@ class Forecaster:
         self.s1, self.s2, self.cols, self.summary = b["stage1"], b["stage2"], b["feature_cols"], b["summary"]
         self.history = pd.read_parquet(paths.processed / "films.parquet")
         self.table = pd.read_parquet(paths.processed / "model_table.parquet")
+        # The release calendar ends with the data; competition after this date is unknown, not zero.
+        self.calendar_end = pd.to_datetime(self.history["release_date"]).max()
         self._prep_comparables()
 
     def _prep_comparables(self):
@@ -79,6 +84,8 @@ class Forecaster:
         row["release_date"] = pd.to_datetime(row["release_date"])
         history = self.history[self.history["film_id"] != f["film_id"]]
         X = build_features(row, history=history, schedule=history)
+        if row["release_date"].iloc[0] > self.calendar_end:  # imputed like any blank, unless overridden below
+            X[COMPETITION] = np.nan
         for k, v in (overrides or {}).items():
             if k in X and v is not None and not (isinstance(v, float) and np.isnan(v)):
                 X[k] = float(v)
@@ -125,8 +132,9 @@ class Forecaster:
 
 
 def fetch_wikipedia(title: str, release_date) -> dict | None:
-    """Live four-week Wikipedia attention for a film (no key). Uses the days available up to
-    yesterday if the release is in the future."""
+    """Live four-week Wikipedia attention for a film (no key). For a release whose four weeks
+    aren't over yet, returns only the article and the date the window completes: a partial
+    count would read as low interest."""
     rd = pd.Timestamp(release_date)
     http = Http(min_interval=0.05)
     r = http.get("https://en.wikipedia.org/w/api.php", {"action": "query", "list": "search",
@@ -138,6 +146,8 @@ def fetch_wikipedia(title: str, release_date) -> dict | None:
         return None
     end = min(rd - pd.Timedelta(days=1), pd.Timestamp.today().normalize() - pd.Timedelta(days=1))
     start = rd - pd.Timedelta(days=56)
+    if end < rd - pd.Timedelta(days=1):  # the 4 weeks the model was trained on haven't all happened yet
+        return {"article": best["title"], "complete": False, "complete_on": (rd - pd.Timedelta(days=1)).date()}
     if end <= start:
         return None
     art = best["title"].replace(" ", "_").replace("/", "%2F")
