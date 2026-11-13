@@ -89,6 +89,17 @@ def days_to_nearest_holiday(d: pd.Timestamp) -> int:
     return int(min(abs((h - d0).days) for h in cands))
 
 
+def nearest_holiday(d, within: int = 3) -> str | None:
+    """Name of the major holiday within `within` days of an opening (as days_to_nearest_holiday measures)."""
+    d0 = pd.Timestamp(d).date()
+    names = {}
+    for y in (d0.year - 1, d0.year, d0.year + 1):
+        names.update(hol.US(years=y))
+        names.update({date(y, 2, 14): "Valentine's Day", easter(y): "Easter", date(y, 10, 31): "Halloween"})
+    near = min(names, key=lambda h: abs((h - d0).days))
+    return str(names[near]).replace(" (observed)", "") if abs((near - d0).days) <= within else None
+
+
 # ----------------------------------------------------------------------------- history features
 def _log_open(df: pd.DataFrame) -> pd.Series:
     return np.log(df["opening_gross"].clip(lower=1))

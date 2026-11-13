@@ -7,6 +7,8 @@ This is the implementation of the capstone proposal by Jeanette Tan En Jie (Sunw
 - **Stage Two** turns that forecast into a release-tier recommendation (limited, standard or wide) with a probability.
 - **Forecasts by stage**: the same two stages are trained again on what is known 5+ weeks out (film facts) and
   1–4 weeks out (facts plus buzz from weeks 8 to 5), so a film can be planned before its final buzz exists.
+- **Best-weekend finder** scores the same film on the weekends around its date (season, holidays and the
+  release calendar's competition) and offers to move the release to the strongest one.
 - **Buzz experiment** measures how much pre-release public interest improves the forecast over film facts alone.
 - **Causal analysis** estimates whether a wider release *causes* more revenue once a film's own strength is controlled for.
 - **Fairness view** checks whether smaller distributors are systematically disadvantaged.

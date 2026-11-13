@@ -348,3 +348,10 @@ def test_film_label_words_an_absent_yes_no_feature_as_absent():
     assert film_label("rating_r", 0) == "Not rated R"
     assert film_label("is_franchise", 0) == "Not a franchise entry"
     assert film_label("log_budget", 0) == "Budget"  # a real zero on a numeric feature keeps its name
+
+
+def test_nearest_holiday_names_only_holidays_within_the_opening_window():
+    from screensmart.features import nearest_holiday
+    assert nearest_holiday("2024-11-27") == "Thanksgiving Day"   # Wednesday before Thanksgiving
+    assert nearest_holiday("2024-12-25") == "Christmas Day"
+    assert nearest_holiday("2024-03-01") is None

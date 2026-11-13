@@ -15,7 +15,7 @@ from .acquire.sources import tmdb_client, tmdb_lookup
 from .config import Paths
 from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_wiki
 from .explain import contributions, film_label
-from .features import SIGNAL_FEATURES, build_features
+from .features import SIGNAL_FEATURES, build_features, nearest_holiday
 from .pipeline import load_bundle
 from .preprocess import summarise_wikipedia
 from .stage2 import CLASSES, confidence_label, stage2_matrix
@@ -98,8 +98,8 @@ class Forecaster:
     def stages(self) -> list[str]:
         return [k for k in STAGES if k == "final" or k in self.horizons]
 
-    def predict(self, film: dict, overrides: dict | None = None, stage: str = "final") -> Forecast:
-        stage = stage if stage in self.horizons else "final"
+    def _design(self, film: dict, overrides: dict | None, stage: str, dates=None):
+        """Model inputs for one film, or for the same film on each of `dates`."""
         f = dict(film)
         f.setdefault("film_id", "__new__")
         if isinstance(f.get("genres"), (list, tuple)):
@@ -109,29 +109,36 @@ class Forecaster:
                 f[k] = "|".join(f[k])
         if not f.get("distributor_tier"):
             f["distributor_tier"] = distributor_tier(f.get("distributor"))
-        row = pd.DataFrame([f])
-        row["release_date"] = pd.to_datetime(row["release_date"])
+        rows = pd.DataFrame([{**f, "release_date": d} for d in dates] if dates is not None else [f])
+        rows["release_date"] = pd.to_datetime(rows["release_date"])
         history = self.history[self.history["film_id"] != f["film_id"]]
-        X = build_features(row, history=history, schedule=history)
-        if row["release_date"].iloc[0] > self.calendar_end:  # imputed like any blank, unless overridden below
-            X[COMPETITION] = np.nan
+        X = build_features(rows, history=history, schedule=history)
+        # The release calendar ends with the data: competition after it is unknown (imputed like any blank).
+        X.loc[(rows["release_date"] > self.calendar_end).to_numpy(), COMPETITION] = np.nan
         for k, v in (overrides or {}).items():
             if k in X and v is not None and not (isinstance(v, float) and np.isnan(v)):
                 X[k] = float(v)
-
         if stage != "final":  # this far out the later buzz doesn't exist yet
             X[SIGNAL_FEATURES] = np.nan
-            X = X.join(early_features(row.set_index(X.index)))
+            X = X.join(early_features(rows.set_index(X.index)))
         model = self.horizons.get(stage, self.s1)
         used = model.cols if stage != "final" else list(X.columns)
         imputed = {c for c in X.columns[X.iloc[0].isna().to_numpy()] if c in used}
-        X["distributor"] = row["distributor"].to_numpy() if "distributor" in row else ""
-        X1 = model.transformer.transform(X, row["distributor_tier"])
-        point = float(model.predict_point(X1)[0])
-        lo, hi = (float(a[0]) for a in model.predict_interval(X1))
-        tiers = model if stage != "final" else self.s2
-        proba = tiers.predict_proba(stage2_matrix(X1, np.array([point])))[0]
-        proba = proba / proba.sum()
+        X["distributor"] = rows["distributor"].to_numpy() if "distributor" in rows else ""
+        X1 = model.transformer.transform(X, rows["distributor_tier"])
+        return f, rows, X, X1, model, imputed
+
+    def _score(self, X1: pd.DataFrame, model, stage: str):
+        point = model.predict_point(X1)
+        lo, hi = model.predict_interval(X1)
+        proba = (model if stage != "final" else self.s2).predict_proba(stage2_matrix(X1, point))
+        return point, lo, hi, proba / proba.sum(axis=1, keepdims=True)
+
+    def predict(self, film: dict, overrides: dict | None = None, stage: str = "final") -> Forecast:
+        stage = stage if stage in self.horizons else "final"
+        f, row, X, X1, model, imputed = self._design(film, overrides, stage)
+        p, l, h, pr = self._score(X1, model, stage)
+        point, lo, hi, proba = float(p[0]), float(l[0]), float(h[0]), pr[0]
         tier = CLASSES[int(np.argmax(proba))]
 
         res = contributions(model.best, model.models[model.best], X1)
@@ -153,6 +160,24 @@ class Forecaster:
         return Forecast(np.exp(point), np.exp(lo), np.exp(hi), tier, dict(zip(CLASSES, proba.round(4))),
                         confidence_label(float(proba.max())), drivers, base_value,
                         self.comparables(Xc, exclude=f["film_id"]), X1.iloc[0], stage, self.horizons_test[stage])
+
+    def weekends(self, film: dict, overrides: dict | None = None, stage: str = "final", weeks: int = 4) -> pd.DataFrame:
+        """The same film opening on each weekday-matched date up to `weeks` weeks either side.
+        Competition comes from the release calendar for every date, so typed-in counts (which
+        describe one weekend) are left out; the rest of the film stays as entered."""
+        stage = stage if stage in self.horizons else "final"
+        rd = pd.Timestamp(film["release_date"]).normalize()
+        dates = [rd + pd.Timedelta(weeks=w) for w in range(-weeks, weeks + 1)]
+        kept = {k: v for k, v in (overrides or {}).items() if k not in COMPETITION}
+        _, rows, X, X1, model, _ = self._design(film, kept, stage, dates)
+        point, lo, hi, proba = self._score(X1, model, stage)
+        out = pd.DataFrame({"release_date": dates, "shift_weeks": range(-weeks, weeks + 1),
+                            "point": np.exp(point), "low": np.exp(lo), "high": np.exp(hi),
+                            "tier": np.asarray(CLASSES)[proba.argmax(axis=1)], "p_tier": proba.max(axis=1),
+                            "days_to_holiday": X["days_to_holiday"].to_numpy(),
+                            **{c: X[c].to_numpy() for c in COMPETITION}})
+        out["holiday"] = pd.Series([nearest_holiday(d) for d in dates], dtype=object).fillna("")
+        return out
 
     def comparables(self, X1: pd.DataFrame, k: int = 6, exclude: str | None = None) -> pd.DataFrame:
         z = ((X1[self._cmp_cols] - self._cmp_mu) / self._cmp_sd).to_numpy()[0]

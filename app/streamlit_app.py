@@ -361,8 +361,12 @@ def header():
 
 
 # ----------------------------------------------------------------------------- forecast page
+def next_friday(d: dt.date) -> dt.date:
+    return d + dt.timedelta(days=(4 - d.weekday()) % 7)
+
+
 FIELDS = {
-    "title": "", "release_date": dt.date.today() + dt.timedelta(days=30), "distributor": None,
+    "title": "", "release_date": next_friday(dt.date.today() + dt.timedelta(days=30)), "distributor": None,
     "genres": [], "rating": "PG-13", "runtime": 110, "english": True, "budget_m": None, "cast": "",
     "director": "", "collection": "(none)", "prev_open_m": None,
     "wiki_views_28d": None, "wiki_views_7d": None, "wiki_growth": None,
@@ -913,6 +917,71 @@ def range_chart(r, ex):
           yaxis=dict(tickvals=[0, -1], ticktext=["This film", "Similar films"], range=[-1.7, 1.0], showgrid=False))
 
 
+def move_release(d: dt.date):
+    st.session_state["f_release_date"] = d
+
+
+def best_weekend(film, overrides, r, ex):
+    st.markdown("##### Best weekend", help="The same film opening on other weeks around its date, with each weekend's "
+                "season, holidays and competing releases. Studios save the biggest dates for their biggest films, so "
+                "read a gap between weekends as a guide, not a promise.")
+    span = st.segmented_control("Weeks either side", [2, 4, 6, 8], default=4, required=True, key="wk_span",
+                                format_func=lambda w: f"±{w} weeks")
+    w = fc.weekends(film, overrides, r.stage, span)
+    now = w[w["shift_weeks"] == 0].iloc[0]
+    best = w.loc[w["point"].idxmax()]
+    label = [f"{d.day}<br>{d:%b}" for d in w["release_date"]]
+    fig = go.Figure()
+    for tier in TIERS:
+        q = w[w["tier"] == tier]
+        if not len(q):
+            continue
+        fig.add_trace(go.Scatter(
+            x=[label[i] for i in q.index], y=q["point"], mode="markers", name=tier.title(),
+            marker=dict(size=[22 if i == best.name else 15 for i in q.index], symbol="diamond", color=TIER_COLORS[tier],
+                        line=dict(width=[3 if i == now.name else 1 for i in q.index],
+                                  color=[GOLD if i == now.name else "rgba(255,255,255,.6)" for i in q.index])),
+            error_y=dict(type="data", symmetric=False, array=q["high"] - q["point"], arrayminus=q["point"] - q["low"],
+                         thickness=4, width=0, color=f"rgba({rgb(TIER_COLORS[tier])},0.22)"),
+            customdata=list(zip(q["low"].map(money), q["high"].map(money), q["p_tier"],
+                                [f"{a:.0f} ({b:.0f} major)" if pd.notna(a) else "not in the calendar"
+                                 for a, b in zip(q["n_openings_same_weekend"], q["n_major_openings_same_weekend"])],
+                                q["point"].map(money),
+                                q["holiday"].replace("", "No holiday"), q["release_date"].dt.strftime("%a %d %b %Y"))),
+            hovertemplate="<b>%{customdata[6]}</b><br>Forecast %{customdata[4]}<br>" + f"{COV}% range " + "%{customdata[0]} – %{customdata[1]}"
+                          f"<br>{tier} · " + "%{customdata[2]:.0%}<br>Other films opening: %{customdata[3]}"
+                          "<br>%{customdata[5]}<extra></extra>"))
+    fig.add_annotation(x=label[now.name], y=math.log10(now["point"]), text="Your date", showarrow=True, arrowhead=0,
+                       ay=-34, font=dict(color=GOLD, size=12), arrowcolor=GOLD)
+    if best.name != now.name:
+        fig.add_annotation(x=label[best.name], y=math.log10(best["point"]), text="Best", showarrow=True, arrowhead=0,
+                           ay=-34, font=dict(color=CREAM, size=12), arrowcolor=CREAM)
+    for i, h in w["holiday"].items():
+        if h:
+            fig.add_annotation(x=label[i], y=1.0, yref="paper", yanchor="bottom", text=h.replace(" Day", ""),
+                               showarrow=False, font=dict(size=10, color=GREY), textangle=-30)
+    ticks = money_ticks(w["low"].min(), w["high"].max())
+    chart(fig, 360, margin=dict(l=8, r=8, t=70, b=8), showlegend=False,
+          xaxis=dict(showgrid=False, tickangle=0, tickfont=dict(size=11 if len(w) <= 9 else 9)),
+          yaxis=dict(type="log", tickvals=ticks, ticktext=[money(t) for t in ticks], title="Opening weekend"))
+    if (w["release_date"] > fc.calendar_end).any():
+        st.caption(f"The release calendar ends {fc.calendar_end:%b %Y}, so later weekends count as typical for "
+                   "competition; season and holidays still apply.")
+    if best.name == now.name:
+        st.success(f"{now['release_date']:%d %b %Y} is the strongest weekend in this window.", icon=":material/star:")
+        return
+    gain = best["point"] / now["point"] - 1
+    msg = (f"Opening **{best['release_date']:%a %d %b %Y}** instead: about **{money(best['point'])}** "
+           f"({gain:+.0%}), {best['tier']} release.")
+    if ex:  # a replay: the real date is history, so only show the comparison
+        st.info(msg, icon=":material/event_available:")
+        return
+    a, b = st.columns([2.2, 1], vertical_alignment="center")
+    a.markdown(msg)
+    b.button(f"Move to {best['release_date']:%d %b}", on_click=move_release, args=(best["release_date"].date(),),
+             icon=":material/event_available:", width="stretch")
+
+
 def driver_chart(r, k: int = 8):
     d = key_drivers(r).head(k)
     other = math.log(r.point) - r.base_value - d["contribution_log"].sum()
@@ -1013,6 +1082,7 @@ def results(film, overrides, ex):
     seat_map(r)
     st.markdown(f"##### Forecast and {COV}% range")
     range_chart(r, ex)
+    best_weekend(film, overrides, r, ex)
     if len(r.drivers):
         st.markdown("##### What moved the forecast", help="Starts from a typical film and applies each factor in turn. "
                                                           "Effects multiply, so +50% then −20% gives +20%.")
