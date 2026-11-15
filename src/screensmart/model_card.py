@@ -12,7 +12,12 @@ def _f(v, nd=2):
     return "n/a" if v is None else f"{v:,.{nd}f}"
 
 
-def write_model_card(paths: Paths) -> str:
+STAGE_ROWS = {"Facts only (retrained)": "5+ weeks out: film facts only",
+              "Month out, early model (facts + early buzz)": "1-4 weeks out: facts + buzz from weeks 8 to 5",
+              "Final week (main model, full buzz)": "Day before release: facts + buzz to the day before"}
+
+
+def write_model_card(paths: Paths, save: bool = True) -> str:
     rep = paths.reports
     m = read_json(rep / "metrics.json")
     ex = read_json(rep / "exclusions.json")
@@ -25,9 +30,15 @@ def write_model_card(paths: Paths) -> str:
         f"test {m['n_test']} (2024, scored once).",
         "",
         "## Purpose",
-        "Advisory decision support for US theatrical release width. For a film about to open it returns an "
-        "opening-weekend forecast with an 80% range, a recommended tier (limited / standard / wide) with a "
-        "probability, and the features that moved the forecast. A programmer always makes the final call.",
+        "Advisory decision support for US theatrical release width. For a film weeks or days from release it "
+        "returns an opening-weekend forecast with an 80% range, a recommended tier (limited / standard / wide) with "
+        "a probability, the features that moved the forecast, similar past films, and how the forecast changes "
+        "across the weekends around the planned date. A person always makes the final call.",
+        "",
+        "## Intended users",
+        "Distributor release planners and cinema-chain head-office programmers deciding how wide a film opens. "
+        "The output is a tier and an opening-weekend range, not a theater count, a run length or a per-cinema "
+        "screen schedule.",
         "",
         "## Not intended for",
         "- Per-cinema screen or showtime scheduling (needs proprietary attendance data).",
@@ -41,6 +52,12 @@ def write_model_card(paths: Paths) -> str:
         f"- **Ranges**: {s1['interval']['method']}.",
         f"- **Stage Two** (tier): `{s2['best_model']}` on Stage One features plus the out-of-fold Stage One "
         f"forecast and its band. Probability calibration: {s2['test'].get('calibration', 'n/a')}.",
+        "- **Forecast stages**: the dashboard picks a model from the release date. More than 4 weeks out, Stage "
+        "One and Stage Two are retrained on film facts only; within the last 4 weeks, on facts plus buzz from "
+        "weeks 8 to 5 before release (the window that has fully happened by then); from the day before release, "
+        "the main models above. Each is tuned, conformalised and calibrated the same way.",
+        "- **Best-weekend finder**: scores the same film on weekday-matched dates up to 8 weeks either side of its "
+        "release, with each date's season, holidays and calendar competition.",
         "",
         "## Performance on 2024 (held out)",
         "| Stage One | Model | Baseline (historical lookup) |",
@@ -63,6 +80,19 @@ def write_model_card(paths: Paths) -> str:
         f"| Expected calibration error | {_f(s2['test']['ECE'], 3)} (uncalibrated {_f(s2['test_uncalibrated_ECE'], 3)}) |",
         "",
     ]
+    stages = rep / "early_forecast.csv"
+    if stages.exists():
+        t = pd.read_csv(stages).set_index("forecast")
+        lines += ["## Performance by forecast stage (2024)",
+                  "| Forecast made | Within 2x | 80% range coverage | Typical range width | Tier accuracy | Macro F1 | ECE |",
+                  "|---|---|---|---|---|---|---|"]
+        for key, label in STAGE_ROWS.items():
+            if key in t.index:
+                r = t.loc[key]
+                lines.append(f"| {label} | {r['within_2x_%']:.1f}% | {r['coverage_%']:.1f}% | "
+                             f"{r['median_width_ratio']:.0f}x | {r['accuracy']:.3f} | {r['macro_F1']:.3f} | "
+                             + (f"{r['ECE']:.3f} |" if "ECE" in r and pd.notna(r["ECE"]) else "n/a |"))
+        lines.append("")
     fair = rep / "fairness.csv"
     if fair.exists():
         f = pd.read_csv(fair)
@@ -114,11 +144,18 @@ def write_model_card(paths: Paths) -> str:
         "unconfoundedness, which cannot be verified (see the Rosenbaum bounds and placebo tests).",
         "- Tier labels come from what programmers actually did, so the recommender inherits past practice, "
         "including any past under-allocation of smaller distributors; the fairness table monitors this.",
-        "- YouTube counts are as of collection, not release day. TikTok is not covered (no reliable open access).",
+        "- YouTube counts are as of collection, not release day. Reddit was not collected. TikTok is not covered "
+        "(no reliable open access).",
+        "- Google Trends in weeks 8 to 5 is scaled against the same weeks of an anchor term, but Trends rounds to "
+        "whole numbers relative to a later peak, so some big films read as zero this early.",
+        "- Best-weekend comparisons are associations in past releases, not causal effects: studios keep the "
+        "strongest dates for their strongest films. Competition after the release calendar ends is unknown and "
+        "treated as typical.",
         f"- Critic scores are {'used' if config.USE_CRITIC_SCORES else 'not used'} as features "
         "(they often appear only at release).",
         "- Tier thresholds (600 / 2,500) are provisional and should be confirmed against the peak-theater histogram.",
     ]
     text = "\n".join(lines) + "\n"
-    (rep / "model_card.md").write_text(text)
+    if save:
+        (rep / "model_card.md").write_text(text)
     return text

@@ -30,6 +30,7 @@ from screensmart import config
 from screensmart.config import Paths
 from screensmart.deploy import bundle_is_newer, unpack_bundle
 from screensmart.explain import friendly
+from screensmart.model_card import write_model_card
 from screensmart.features import distributor_key
 from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube, stage_for
 
@@ -146,15 +147,17 @@ h1,h2,h3,h4,h5,h6{letter-spacing:.04em}
   repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) top/100% 5px no-repeat,
   repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) bottom/100% 5px no-repeat,#2B2933}
 /* ticket */
-.ss-ticket{display:grid;grid-template-columns:118px 1fr 112px;border-radius:16px;overflow:hidden;
+.ss-ticket{display:grid;grid-template-columns:118px minmax(0,1fr) 112px;border-radius:16px;overflow:hidden;
   background:linear-gradient(135deg,rgba(var(--tier-rgb),.22),rgba(23,22,29,.96) 55%);border:1px solid rgba(var(--tier-rgb),.55);
   box-shadow:0 18px 40px rgba(0,0,0,.45);animation:ss-print .55s cubic-bezier(.2,.8,.2,1) both}
 @keyframes ss-print{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+@media (min-width:701px) and (max-width:1180px){.ss-ticket{grid-template-columns:minmax(0,1fr) 112px}
+  .ss-ticket .ss-tposter{display:none}}
 @media (max-width:700px){.ss-ticket{grid-template-columns:1fr}.ss-ticket .ss-tposter{display:none}
   .ss-stub{border-left:none!important;border-top:2px dashed rgba(243,237,226,.25)}}
 .ss-tposter{background:#17161D}.ss-tposter img{width:100%;height:100%;object-fit:cover;display:block}
 .ss-tposter .ss-noposter{min-height:100%}
-.ss-tmain{padding:18px 20px}
+.ss-tmain{padding:18px 20px;min-width:0}
 .ss-stub{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px 10px;
   border-left:2px dashed rgba(243,237,226,.25);background:rgba(var(--tier-rgb),.14);text-align:center}
 .ss-stub:before,.ss-stub:after{content:"";position:absolute;left:-11px;width:20px;height:20px;border-radius:50%;background:#0A0A0E}
@@ -164,7 +167,7 @@ h1,h2,h3,h4,h5,h6{letter-spacing:.04em}
 .ss-stub small{font-size:.7rem;opacity:.75;line-height:1.3}
 .ss-verdict{font-size:1.04rem;line-height:1.5;margin-bottom:12px}
 .ss-eyebrow{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;opacity:.7;font-weight:600}
-.ss-hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding-top:12px;border-top:1px solid rgba(243,237,226,.12)}
+.ss-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;padding-top:12px;border-top:1px solid rgba(243,237,226,.12)}
 @media (max-width:700px){.ss-hero-grid{grid-template-columns:1fr}}
 .ss-big{font-family:'Bebas Neue',sans-serif;font-size:2.7rem;letter-spacing:.03em;line-height:1;margin-top:4px;color:#F5C451}
 .ss-sub{font-size:.86rem;opacity:.8;margin-top:4px}
@@ -559,8 +562,10 @@ def film_form():
                                   "sets it; a 2024 film can be replayed at any point.")
         stage = s["f_stage"]
         st.caption(STAGE_TEXT[stage] + stage_wait(stage))
-        keys = {"facts": (), "early": ("early_wiki_views_28d", "early_trends_peak"),
-                "final": ("wiki_views_28d", "yt_views", "trends_peak", "reddit_posts")}[stage]
+        used = used_sources()
+        final_keys = tuple(k for src, k in (("wikipedia", "wiki_views_28d"), ("youtube", "yt_views"),
+                                            ("trends", "trends_peak"), ("reddit", "reddit_posts")) if src in used)
+        keys = {"facts": (), "early": ("early_wiki_views_28d", "early_trends_peak"), "final": final_keys}[stage]
         filled = sum(s.get(f"f_{k}") is not None for k in keys)
         basics, buzz, comp = st.tabs([":material/movie: Film",
                                       ":material/campaign: Buzz" + (f" · {filled}/{len(keys)}" if keys else ""),
@@ -600,7 +605,7 @@ def film_form():
             elif stage == "early":
                 early_buzz()
             else:
-                final_buzz(yt_key)
+                final_buzz(yt_key, used)
         with comp:
             future = pd.Timestamp(s["f_release_date"]) > fc.calendar_end
             if future:
@@ -639,7 +644,8 @@ def early_buzz():
     a.number_input("Peak interest", 0.0, 1000.0, key="f_early_trends_peak",
                    help="Search interest relative to an anchor term, as on trends.google.com.")
     b.number_input("Average interest", 0.0, 1000.0, key="f_early_trends_mean")
-    st.caption("Trailer and Reddit counts join in the day-before forecast.")
+    if "youtube" in used_sources():
+        st.caption("Trailer counts join in the day-before forecast.")
     with st.expander("Advanced"):
         a, b = st.columns(2)
         a.number_input("Wikipedia growth", -5.0, 5.0, key="f_early_wiki_growth", step=0.05,
@@ -648,7 +654,13 @@ def early_buzz():
                        help="Above 0 means interest is rising.")
 
 
-def final_buzz(yt_key: bool):
+def used_sources() -> set[str]:
+    """Buzz sources the trained model covers well enough to use (from the build's coverage check)."""
+    cov = (read_report(paths, "exclusions.json") or {}).get("source_coverage", {})
+    return {k for k, v in cov.items() if v and v.get("used")}
+
+
+def final_buzz(yt_key: bool, used: set[str]):
     s = st.session_state
     a, b = st.columns([2, 1], vertical_alignment="bottom")
     a.markdown("**Wikipedia page views**")
@@ -663,21 +675,26 @@ def final_buzz(yt_key: bool):
     a.number_input("Peak interest", 0.0, 1000.0, key="f_trends_peak",
                    help="Search interest relative to an anchor term, as on trends.google.com.")
     b.number_input("Average interest", 0.0, 1000.0, key="f_trends_mean")
-    st.markdown("**YouTube trailer**")
-    a, b = st.columns([2, 1], vertical_alignment="bottom")
-    a.text_input("Trailer link", key="yt_url", placeholder="https://youtube.com/watch?v=...")
-    b.button("Fetch counts", on_click=do_youtube, icon=":material/bolt:", width="stretch",
-             disabled=not (yt_key and s.get("yt_url")),
-             help=None if yt_key else "Needs a YouTube API key in this app's secrets.")
-    note("yt_note")
-    a, b, c = st.columns(3)
-    a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
-    b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
-    c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
-    st.markdown("**Reddit**")
-    a, b = st.columns(2)
-    a.number_input("Posts, last 4 weeks", 0.0, key="f_reddit_posts")
-    b.number_input("Comments, last 4 weeks", 0.0, key="f_reddit_comments", step=10.0)
+    if "youtube" in used:
+        st.markdown("**YouTube trailer**")
+        a, b = st.columns([2, 1], vertical_alignment="bottom")
+        a.text_input("Trailer link", key="yt_url", placeholder="https://youtube.com/watch?v=...")
+        b.button("Fetch counts", on_click=do_youtube, icon=":material/bolt:", width="stretch",
+                 disabled=not (yt_key and s.get("yt_url")),
+                 help=None if yt_key else "Needs a YouTube API key in this app's secrets.")
+        note("yt_note")
+        a, b, c = st.columns(3)
+        a.number_input("Views", 0.0, key="f_yt_views", step=1e5)
+        b.number_input("Likes", 0.0, key="f_yt_likes", step=1e3)
+        c.number_input("Comments", 0.0, key="f_yt_comments", step=100.0)
+    if "reddit" in used:
+        st.markdown("**Reddit**")
+        a, b = st.columns(2)
+        a.number_input("Posts, last 4 weeks", 0.0, key="f_reddit_posts")
+        b.number_input("Comments, last 4 weeks", 0.0, key="f_reddit_comments", step=10.0)
+    missing = [name for k, name in (("youtube", "YouTube trailer"), ("reddit", "Reddit")) if k not in used]
+    if missing:
+        st.caption(f"{' and '.join(missing)} counts aren't part of this forecast yet.")
     with st.expander("Advanced"):
         a, b = st.columns(2)
         a.number_input("Wikipedia growth", -5.0, 5.0, key="f_wiki_growth", step=0.05,
@@ -685,10 +702,12 @@ def final_buzz(yt_key: bool):
         b.number_input("Google Trends 4-week slope", -100.0, 100.0, key="f_trends_slope",
                        help="Above 0 means interest is rising.")
         a, b = st.columns(2)
-        a.number_input("Days from trailer to release", 0.0, 2000.0, key="f_yt_days_before",
-                       help="Fetch counts fills it.")
-        b.number_input("Reddit sentiment", -1.0, 1.0, key="f_reddit_sentiment", step=0.05,
-                       help="−1 very negative, 0 neutral, 1 very positive.")
+        if "youtube" in used:
+            a.number_input("Days from trailer to release", 0.0, 2000.0, key="f_yt_days_before",
+                           help="Fetch counts fills it.")
+        if "reddit" in used:
+            b.number_input("Reddit sentiment", -1.0, 1.0, key="f_reddit_sentiment", step=0.05,
+                           help="−1 very negative, 0 neutral, 1 very positive.")
 
 
 def build_film() -> tuple[dict, dict, dict | None]:
@@ -1597,7 +1616,10 @@ def page_data():
 # ----------------------------------------------------------------------------- model card page
 def page_card():
     page_title("Model card")
-    card = read_report(paths, "model_card.md")
+    try:
+        card = write_model_card(paths, save=False)
+    except FileNotFoundError:
+        card = None
     if card is None:
         missing_report()
         return
