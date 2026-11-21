@@ -456,3 +456,15 @@ def test_deploy_bundle_includes_the_collection_parts():
     names = [p.name for p in bundle_paths(config.Paths("real"))]
     assert "collections.parquet" in names and "films.parquet" in names
 
+
+def test_a_rejected_match_leaves_that_source_missing_for_that_film_only(tmp_path):
+    from screensmart.preprocess import drop_rejected_matches, read_match_decisions
+    f = tmp_path / "match_decisions_real.csv"
+    assert read_match_decisions(f) == set()  # no file, no drops
+    f.write_text("film_id,source,decision\njesus-2024,tmdb,drop\ndeep-sea-2006,TMDb, Drop \n"
+                 "jesus-2024,omdb,keep\nx,tmdb,maybe\n")
+    drops = read_match_decisions(f)
+    assert drops == {("jesus-2024", "tmdb"), ("deep-sea-2006", "tmdb")}
+    src = pd.DataFrame({"film_id": ["jesus-2024", "deep-sea-2006", "dune-2021"], "genres": ["Drama"] * 3})
+    assert drop_rejected_matches(src, "tmdb", drops)["film_id"].tolist() == ["dune-2021"]
+    assert len(drop_rejected_matches(src, "omdb", drops)) == 3

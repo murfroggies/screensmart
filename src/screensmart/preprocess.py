@@ -112,8 +112,37 @@ def split_coverage(films: pd.DataFrame, ids) -> dict[str, float]:
     return {k: round(float(has[m].mean()), 3) if m.any() else 0.0 for k, m in groups.items()}
 
 
+def match_decisions_file(paths: Paths):
+    return config.ROOT / "data" / "manual" / f"match_decisions_{paths.dataset}.csv"
+
+
+def read_match_decisions(path) -> set[tuple[str, str]]:
+    """(film_id, source) pairs a reviewer marked `drop` in data/manual/match_decisions_<ds>.csv
+    (columns film_id, source, decision = keep|drop). Missing file: no drops."""
+    if not path.exists():
+        return set()
+    d = pd.read_csv(path, dtype=str).fillna("")
+    d["decision"] = d["decision"].str.strip().str.lower()
+    bad = d[~d["decision"].isin(["keep", "drop"])]
+    if len(bad):
+        log.warning("match decisions: ignoring %d rows whose decision is not keep or drop", len(bad))
+    d = d[d["decision"] == "drop"]
+    return set(zip(d["film_id"].str.strip(), d["source"].str.strip().str.lower()))
+
+
+def drop_rejected_matches(src: pd.DataFrame, name: str, drops: set[tuple[str, str]]) -> pd.DataFrame:
+    """Treat a source's data as missing for films whose match to it was rejected."""
+    ids = {fid for fid, s in drops if s == name}
+    if not ids:
+        return src
+    keep = ~src["film_id"].isin(ids)
+    log.info("source %s: %d films dropped by match review", name, src.loc[~keep, "film_id"].nunique())
+    return src[keep]
+
+
 def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     reviews, coverage = [], {}
+    drops = read_match_decisions(match_decisions_file(paths))
     out = films.set_index("film_id")
     # Films the collectors work on: below-threshold runs and event screenings never enter the study.
     eligible = films[(films["peak_theaters"] >= config.MIN_PEAK_THEATERS) & ~films["title"].str.contains(EVENT_PATTERN)]
@@ -131,6 +160,10 @@ def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.
             src = src.drop(columns=["film_id"], errors="ignore").merge(matched[["title", "film_id"]], on="title")
             reviews.append(review)
         src = src[src["film_id"].isin(out.index)]
+        if name == "tmdb" and "match_score" in src:  # listed for review before any drops, so a decision stays visible
+            low = src[(src["match_score"] < 90)][["title", "film_id", "match_score"]].assign(source=name)
+            reviews.append(low.assign(year=pd.to_datetime(src["release_date"]).dt.year))
+        src = drop_rejected_matches(src, name, drops)
         summary = SUMMARISERS[name](src)
         summary = summary[~summary.index.duplicated()]
         by_split = split_coverage(eligible, summary.index)
@@ -143,9 +176,6 @@ def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.
         coverage[name]["used"] = True
         out = out.join(summary, how="left")
         log.info("source %s: %s of study films", name, by_split)
-        if name == "tmdb" and "match_score" in src:
-            low = src[(src["match_score"] < 90)][["title", "film_id", "match_score"]].assign(source=name)
-            reviews.append(low.assign(year=pd.to_datetime(src["release_date"]).dt.year))
     review_df = pd.concat(reviews) if reviews else pd.DataFrame(columns=["title", "year", "film_id", "match_score", "source"])
     return out.reset_index(), review_df, coverage
 
