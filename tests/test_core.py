@@ -935,3 +935,34 @@ def test_big_best_weekend_gaps_get_a_caution():
     assert weekend_gap_note(15.1e6, 10.0e6) == ("Big gaps between dates mostly reflect which films usually open "
                                                 "then, not the date itself.")
     assert weekend_gap_note(2.1e6, 0.43e6) is not None and weekend_gap_note(1.0, 0.0) is None
+
+
+# ----------------------------------------------------------------------------- renamed TMDb collections
+class _FakeTmdbRenamed(_FakeTmdb):
+    """TMDb today: the film's series has a new name but the same collection id."""
+    def get(self, url, params=None):
+        r = super().get(url, params)
+        if url.endswith("/movie/2"):
+            r.payload["belongs_to_collection"] = {"id": 1701563, "name": "The Hunger Games Prequel Collection"}
+        return r
+
+
+def test_a_renamed_tmdb_collection_still_links_to_its_earlier_films():
+    from types import SimpleNamespace
+    from screensmart.acquire.sources import tmdb_lookup
+    from screensmart.predict import NEW_FRANCHISE, Forecaster, match_collection
+    old = "The Hunger Games – New Trilogy Collection"  # the name when the data was collected
+    parts = pd.DataFrame({"collection": [old, old, "Dune Collection"], "collection_id": [1701563, 1701563, 726871],
+                          "part_tmdb_id": [695721, 1300968, 438631],
+                          "part_release_date": ["2023-11-15", "2026-11-18", "2021-09-15"]})
+    known = [old, "Dune Collection"]
+    t = tmdb_lookup("Dune: Part Two", 2024, _FakeTmdbRenamed(), {})
+    assert t["collection"] == "The Hunger Games Prequel Collection" and t["collection_id"] == 1701563
+    assert match_collection(t["collection"], t["collection_id"], None, known, parts) == old  # by collection id
+    assert match_collection("Renamed again", None, 1300968, known, parts) == old  # the film listed as a part
+    assert match_collection("Dune Collection", None, None, known, parts) == "Dune Collection"  # name unchanged
+    assert match_collection("Some New Series", 999, 1, known, parts) is None
+    fc = SimpleNamespace(known_collections=lambda: known, parts=parts)
+    choose = lambda *a: Forecaster.franchise_choice(fc, *a)
+    assert choose("The Hunger Games Prequel Collection", 1701563, 1300968) == old
+    assert choose("", None, 1300968) == "(none)" and choose("Some New Series", 999, 1) == NEW_FRANCHISE

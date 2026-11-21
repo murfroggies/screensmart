@@ -206,6 +206,7 @@ def tmdb_details(tmdb_id: int, score: float, http: Http, auth: dict) -> dict:
         "cast": "|".join(c["name"] for c in d.get("credits", {}).get("cast", [])[:3]),
         "director": "|".join(c["name"] for c in crew if c.get("job") == "Director"),
         "collection": (d.get("belongs_to_collection") or {}).get("name", ""),
+        "collection_id": (d.get("belongs_to_collection") or {}).get("id"),  # stays the same when TMDb renames it
         "poster_path": d.get("poster_path") or "",
     }
 

@@ -482,8 +482,8 @@ def apply_tmdb(t: dict):
     s["f_director"] = t["director"].split("|")[0]
     s["f_poster"] = t.get("poster_path") or None
     s["f_tmdb_id"] = t.get("tmdb_id")  # so the film never counts as an earlier part of its own series
-    coll = t.get("collection") or ""
-    s["f_collection"] = "(none)" if not coll else coll if coll in fc.known_collections() else "(new franchise not in data)"
+    # Matched by TMDb collection id too, so a series TMDb renamed since the data was collected still links up.
+    s["f_collection"] = fc.franchise_choice(t.get("collection"), t.get("collection_id"), t.get("tmdb_id"))
 
 
 def do_tmdb():

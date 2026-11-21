@@ -28,18 +28,18 @@ Start with **Or choose any film: ＋ New film**.
 | English-language film | On | TMDb (original language: English) |
 | Lead cast | Joseph Zada, Mckenna Grace, Ralph Fiennes | TMDb, top three billed |
 | Director | Francis Lawrence | TMDb |
-| Franchise | The Hunger Games – New Trilogy Collection | Pick this from the list. See note 1. |
+| Franchise | The Hunger Games – New Trilogy Collection | "Fill from TMDb" picks it. See note 1. |
 | Previous entry's opening ($M) | blank | Not needed: the model finds The Ballad of Songbirds & Snakes (2023, $44.7M opening) in its data |
 
 Type the title, release date and distributor; "Fill from TMDb" then fills the genres, rating, runtime, budget,
-language, cast and director, and sets Franchise to "(new franchise not in data)" (see note 1). The TMDb record was
+language, cast, director and franchise. The TMDb record was
 checked against the film: director Francis Lawrence, 158 minutes, PG-13. It is the right film, so no TMDb override
 was needed.
 
 Note 1. TMDb now calls the series "The Hunger Games Prequel Collection". The model's data knows it under its
 earlier name, "The Hunger Games – New Trilogy Collection", which lists both The Ballad of Songbirds & Snakes and this
-film. "Fill from TMDb" therefore sets Franchise to "(new franchise not in data)"; change it to the New Trilogy
-Collection so the model uses the earlier film's opening.
+film. "Fill from TMDb" matches the series by its TMDb collection id (1701563), which doesn't change with a rename,
+so it picks the New Trilogy Collection and the model uses the earlier film's opening.
 
 ### Buzz tab, Day before release
 

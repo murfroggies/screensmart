@@ -56,6 +56,31 @@ def stage_for(release_date, today=None) -> str:
 COMPETITION = ["n_openings_same_weekend", "n_major_openings_same_weekend", "n_same_genre_same_weekend"]
 
 
+NEW_FRANCHISE = "(new franchise not in data)"
+
+
+def match_collection(name, collection_id, tmdb_id, known, parts: pd.DataFrame | None) -> str | None:
+    """The franchise name the data uses for a film's TMDb collection, or None if the data doesn't have it.
+
+    TMDb sometimes renames a collection after the data was collected ("The Hunger Games – New Trilogy
+    Collection" became "The Hunger Games Prequel Collection"), so a name match alone can miss it. In order:
+    the name; the collection id in the collections table; the film itself listed as a part of a collection."""
+    known = set(known)
+    name = (name or "").strip()
+    if name in known:
+        return name
+    if parts is None or not len(parts):
+        return None
+    for col, value in (("collection_id", collection_id), ("part_tmdb_id", tmdb_id)):
+        v = pd.to_numeric(pd.Series([value]), errors="coerce").iloc[0]
+        if col in parts and pd.notna(v):
+            hits = parts.loc[pd.to_numeric(parts[col], errors="coerce") == v, "collection"]
+            hits = [c for c in hits.drop_duplicates() if c in known]
+            if hits:
+                return hits[0]
+    return None
+
+
 class Forecaster:
     def __init__(self, paths: Paths):
         self.paths = paths
@@ -96,6 +121,13 @@ class Forecaster:
             return []
         c = self.history["collection"].dropna()
         return sorted(c[c.astype(str).str.strip() != ""].unique().tolist())
+
+    def franchise_choice(self, name, collection_id=None, tmdb_id=None) -> str:
+        """The dashboard's Franchise value for a TMDb collection: the data's name for it, "(none)" when the
+        film has no collection, or "(new franchise not in data)"."""
+        if not (name or collection_id):
+            return "(none)"
+        return match_collection(name, collection_id, tmdb_id, self.known_collections(), self.parts) or NEW_FRANCHISE
 
     def earlier_parts(self, rows: pd.DataFrame, film: dict) -> pd.Series:
         """Choosing a series in the form means "this film follows earlier films in it": it counts
