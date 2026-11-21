@@ -1,5 +1,6 @@
-# Dashboard look: a dark auditorium with marquee red and bulb gold. Streamlit reads this from the repo root,
-# locally and on Community Cloud. Dark only: the cinema styling in app/streamlit_app.py assumes it.
+# Dashboard look: dark, with cinema red and gold accents. Streamlit reads this from the repo root,
+# locally and on Community Cloud. Dark only: the styling in app/streamlit_app.py assumes it.
+# Headings use Inter; Bebas Neue is loaded in the app for the ScreenSmart name only.
 [theme]
 base = "dark"
 primaryColor = "#E5383B"
@@ -10,10 +11,10 @@ borderColor = "#2B2933"
 dataframeHeaderBackgroundColor = "#17161D"
 linkColor = "#F5C451"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-headingFont = "Bebas Neue:https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
-headingFontWeights = [400, 400, 400, 400, 400, 400]
-headingFontSizes = ["3rem", "2.2rem", "1.75rem", "1.5rem", "1.35rem", "1.2rem"]
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+headingFontSizes = ["2rem", "1.6rem", "1.35rem", "1.2rem", "1.05rem", "0.98rem"]
 baseRadius = "0.5rem"
 buttonRadius = "0.5rem"
 showWidgetBorder = true

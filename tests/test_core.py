@@ -769,3 +769,32 @@ def test_early_window_reads_the_combined_views():
     e = early_wiki(v["views"], rd)
     assert e["early_wiki_views_28d"] == 28 * 1000 + 28 * 3
     assert e == early_wiki({d: old[d] + new[d] for d in old}, rd)
+
+
+# ----------------------------------------------------------------------------- dashboard contrast
+def _contrast(fg: str, bg: str) -> float:
+    """WCAG 2 contrast ratio between two #RRGGBB colours."""
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_dashboard_text_colours_meet_wcag_aa():
+    import re
+    src = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    # White text sits on the darker red (the primary button and the genre chips), never on #E5383B.
+    assert re.search(r'stBaseButton-primary"\]\{background:#C92A2E;[^}]*color:#FFFFFF', src)
+    assert re.search(r'\[data-tag\]\{background:#C92A2E;color:#FFFFFF', src)
+    assert _contrast("#FFFFFF", "#E5383B") < 4.5 <= _contrast("#FFFFFF", "#C92A2E")
+    tiers = dict(re.findall(r'"(limited|standard|wide)": "(#[0-9A-Fa-f]{6})"', src.split("TIER_COLORS = ", 1)[1][:200]))
+    pairs = [("#FF6B6E", "#200F13"),  # selected segment label on its red tint
+             ("#C4C0B8", "#17161D"), ("#C4C0B8", "#0A0A0E"),  # muted text on cards and on the page
+             ("#ADA9A2", "#0A0A0E"),  # TMDB credit line
+             ("#F5C451", "#17161D"),  # the forecast figure
+             *[("#0A0A0E", c) for c in tiers.values()]]  # dark text on tier badges
+    assert len(tiers) == 3
+    for fg, bg in pairs:
+        assert _contrast(fg, bg) >= 4.5, (fg, bg)

@@ -40,7 +40,7 @@ config.load_env()
 TIERS = ("limited", "standard", "wide")
 TIER_COLORS = {"limited": "#A78BFA", "standard": "#F59E0B", "wide": "#E5383B"}
 TIER_RANGE = {"limited": f"under {config.TIER_LIMITED_MAX:,} theaters",
-              "standard": f"{config.TIER_LIMITED_MAX:,}–{config.TIER_WIDE_MIN - 1:,} theaters",
+              "standard": f"{config.TIER_LIMITED_MAX:,} to {config.TIER_WIDE_MIN - 1:,} theaters",
               "wide": f"{config.TIER_WIDE_MIN:,}+ theaters"}
 GOLD, CREAM = "#F5C451", "#F3EDE2"
 BLUE, TEAL, RED, AMBER, GREY = GOLD, "#34D399", "#F0544F", CREAM, "#A8A29E"  # chart roles: main, lift, drag, actual, muted
@@ -54,7 +54,6 @@ STAGE_SHORT = {"facts": "5+ weeks out", "early": "1–4 weeks out", "final": "th
 STAGE_TEXT = {"facts": "Film facts only: buzz this far out isn't measured yet.",
               "early": "Film facts plus buzz from weeks 8 to 5 before release.",
               "final": "Film facts plus buzz up to the day before release."}
-SEAT_THEATERS = 100  # one seat on the screen map stands for this many theaters
 POSTER = "https://image.tmdb.org/t/p/{size}{path}"
 POSTERS = json.loads((Path(__file__).with_name("posters.json")).read_text()) \
     if Path(__file__).with_name("posters.json").exists() else {}
@@ -71,9 +70,6 @@ ICON = {
                '<path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
     "ticket": '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>'
               '<path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
-    "seat": '<path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3"/><path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 '
-            '0-4 0v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V11a2 2 0 0 0-4 0z"/><path d="M5 18v2"/><path d="M19 18v2"/>',
-    "calendar": '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
 }
 
 
@@ -86,128 +82,102 @@ def icon(name: str, size: int = 18, color: str = CREAM) -> str:
 
 CSS = """
 <style>
-[data-testid="stApp"]{background:
-  radial-gradient(1100px 420px at 50% -120px,rgba(229,56,59,.20),transparent 70%),
-  radial-gradient(700px 380px at 50% -60px,rgba(245,196,81,.08),transparent 70%),#0A0A0E}
-h1,h2,h3,h4,h5,h6{letter-spacing:.04em}
-/* brand bar */
-.ss-top{display:flex;align-items:center;gap:12px;padding:0 0 12px;border-bottom:1px solid rgba(243,237,226,.10)}
-.ss-brand{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.08em;display:flex;align-items:center;gap:10px;line-height:1}
-.ss-logo{width:34px;height:34px;border-radius:8px;display:inline-grid;place-items:center;color:#fff;
-  background:linear-gradient(160deg,#E5383B,#8E1B1F);box-shadow:0 0 18px rgba(229,56,59,.45)}
-.ss-h1{font-family:'Bebas Neue',sans-serif;font-size:2.6rem;letter-spacing:.05em;line-height:1;margin-top:10px}
-/* marquee hero */
-.ss-stage{position:relative;overflow:hidden;border-radius:18px;padding:34px 24px 26px;margin-top:6px;
-  background:radial-gradient(60% 90% at 50% 0,rgba(245,196,81,.16),transparent 70%),
-             linear-gradient(180deg,#1A0B0D,#0D0B10 75%);border:1px solid rgba(229,56,59,.25)}
-.ss-curtain{position:absolute;top:0;bottom:0;width:50%;z-index:2;pointer-events:none;
-  background:repeating-linear-gradient(90deg,#5E0B12 0 16px,#8E1B1F 16px 26px,#6B0E15 26px 40px);
-  box-shadow:inset 0 -40px 60px rgba(0,0,0,.55)}
-.ss-curtain.l{left:0;transform-origin:left;animation:ss-open-l 1.6s cubic-bezier(.7,0,.2,1) .15s both}
-.ss-curtain.r{right:0;transform-origin:right;animation:ss-open-r 1.6s cubic-bezier(.7,0,.2,1) .15s both}
-@keyframes ss-open-l{from{transform:scaleX(1)}to{transform:scaleX(.07)}}
-@keyframes ss-open-r{from{transform:scaleX(1)}to{transform:scaleX(.07)}}
-.ss-sign{position:relative;z-index:1;max-width:860px;margin:0 auto;text-align:center}
-.ss-bulbs{display:flex;justify-content:space-between;padding:0 6px}
-.ss-bulbs i{width:9px;height:9px;border-radius:50%;background:#F5C451;box-shadow:0 0 10px 2px rgba(245,196,81,.75);
-  animation:ss-chase 1.4s linear infinite}
-.ss-bulbs i:nth-child(3n+2){animation-delay:.47s}.ss-bulbs i:nth-child(3n){animation-delay:.94s}
-@keyframes ss-chase{0%,60%{opacity:1}70%,100%{opacity:.25;box-shadow:none}}
-.ss-board{margin:12px 0;padding:18px 18px 16px;border-radius:12px;border:2px solid rgba(245,196,81,.55);
-  background:linear-gradient(180deg,rgba(10,10,14,.92),rgba(23,22,29,.92))}
-.ss-kicker{font-size:.72rem;letter-spacing:.32em;text-transform:uppercase;color:#F5C451;font-weight:600}
-.ss-headline{font-family:'Bebas Neue',sans-serif;font-size:clamp(2.2rem,5vw,3.6rem);letter-spacing:.05em;line-height:1;
-  margin:8px 0 4px;text-shadow:0 0 24px rgba(229,56,59,.45)}
-.ss-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:20px;text-align:left}
-@media (max-width:760px){.ss-steps{grid-template-columns:1fr}}
-.ss-step{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;
-  background:rgba(243,237,226,.05);border:1px dashed rgba(243,237,226,.18);
-  animation:ss-rise .6s ease-out both}
-.ss-step:nth-child(2){animation-delay:.12s}.ss-step:nth-child(3){animation-delay:.24s}
-.ss-step-n{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#0A0A0E;background:#F5C451}
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap');
+[data-testid="stApp"]{background:#0A0A0E}
+[data-testid="stMainBlockContainer"]{padding-top:4.2rem}
+h1,h2,h3,h4,h5,h6{letter-spacing:-.005em}
+/* compact header */
+.ss-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding:2px 0 12px;
+  border-bottom:1px solid rgba(243,237,226,.10)}
+.ss-brand{font-family:'Bebas Neue',sans-serif;font-size:1.8rem;letter-spacing:.06em;display:flex;align-items:center;
+  gap:10px;line-height:1}
+.ss-logo{width:30px;height:30px;border-radius:7px;display:inline-grid;place-items:center;background:#C92A2E}
+.ss-tag{font-size:.9rem;color:#C4C0B8}
+.ss-hint{display:flex;gap:6px 16px;flex-wrap:wrap;list-style:none;margin:0 0 0 auto;padding:0;font-size:.8rem;color:#C4C0B8}
+.ss-hint li{display:flex;align-items:center;gap:6px;margin:0}
+.ss-hint b{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:.72rem;
+  color:#0A0A0E;background:#F5C451}
+.ss-h1{font-size:1.7rem;font-weight:700;line-height:1.2;margin-top:6px}
 .ss-ico{display:inline-block;vertical-align:middle}
-.ss-step b{display:block;font-size:.95rem}.ss-step span{font-size:.82rem;opacity:.72;line-height:1.4}
-@keyframes ss-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-/* poster rail */
-.ss-rail-h{display:flex;align-items:center;gap:8px;font-family:'Bebas Neue',sans-serif;font-size:1.5rem;letter-spacing:.06em;margin:4px 0 -4px}
-.ss-poster{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:2/3;background:#17161D;
-  box-shadow:0 10px 26px rgba(0,0,0,.55);transition:transform .25s ease,box-shadow .25s ease}
-.ss-poster:hover{transform:translateY(-4px) scale(1.02);box-shadow:0 16px 34px rgba(0,0,0,.65),0 0 0 2px rgba(245,196,81,.6)}
+/* white text sits on the darker red (5.4:1); the brighter red stays for accents */
+[data-testid="stBaseButton-primary"]{background:#C92A2E;border-color:#C92A2E;color:#FFFFFF}
+[data-testid="stBaseButton-primary"]:hover{background:#B0242A;border-color:#B0242A;color:#FFFFFF}
+[data-testid="stMultiSelect"] [data-tag]{background:#C92A2E;color:#FFFFFF}
+/* red text on the selected segment's red tint needs a lighter red (6.6:1) */
+[data-variant="segmented_control"][aria-checked="true"],
+[data-variant="segmented_control"][aria-checked="true"] *{color:#FF6B6E}
+/* 2024 examples */
+.ss-rail-h{font-size:.8rem;font-weight:600;color:#C4C0B8;margin:0 0 -6px}
+.ss-poster{position:relative;border-radius:6px;overflow:hidden;aspect-ratio:2/3;background:#17161D;max-width:96px;
+  margin:0 auto;box-shadow:0 0 0 1px rgba(243,237,226,.10)}
+.ss-poster:hover{box-shadow:0 0 0 2px rgba(245,196,81,.7)}
 .ss-poster img{width:100%;height:100%;object-fit:cover;display:block}
-.ss-poster.on{box-shadow:0 0 0 3px #F5C451,0 0 28px rgba(245,196,81,.45)}
-.ss-badge{position:absolute;left:8px;top:8px;padding:2px 8px;border-radius:6px;font-size:.66rem;font-weight:700;
-  letter-spacing:.12em;text-transform:uppercase;color:#0A0A0E}
-.ss-noposter{display:grid;place-items:center;height:100%;padding:12px;text-align:center;color:rgba(243,237,226,.6);
-  background:repeating-linear-gradient(45deg,#17161D 0 10px,#1D1B24 10px 20px)}
-.ss-noposter b{font-family:'Bebas Neue',sans-serif;font-size:1.3rem;letter-spacing:.05em;color:#F3EDE2}
+.ss-poster.on{box-shadow:0 0 0 2px #F5C451}
+.ss-badge{position:absolute;left:4px;top:4px;padding:1px 5px;border-radius:4px;font-size:.58rem;font-weight:700;
+  letter-spacing:.06em;text-transform:uppercase;color:#0A0A0E}
+.ss-noposter{display:grid;place-items:center;height:100%;padding:8px;text-align:center;color:#C4C0B8;background:#17161D}
+.ss-noposter b{font-size:.8rem;font-weight:600;color:#F3EDE2}
+.st-key-rail [data-testid="stColumn"]{min-width:0}
+.st-key-rail button{min-height:0;padding:2px 0}
+.st-key-rail button p{font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
 @media (max-width:640px){.st-key-rail [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}
-  .st-key-rail [data-testid="stColumn"]{min-width:118px!important;width:118px!important;flex:0 0 118px!important}}
-/* film strip divider */
-.ss-strip{height:16px;margin:18px 0 6px;border-radius:3px;background:
-  repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) top/100% 5px no-repeat,
-  repeating-linear-gradient(90deg,transparent 0 10px,rgba(10,10,14,1) 10px 20px) bottom/100% 5px no-repeat,#2B2933}
-/* ticket */
-.ss-ticket{display:grid;grid-template-columns:118px minmax(0,1fr) 112px;border-radius:16px;overflow:hidden;
-  background:linear-gradient(135deg,rgba(var(--tier-rgb),.22),rgba(23,22,29,.96) 55%);border:1px solid rgba(var(--tier-rgb),.55);
-  box-shadow:0 18px 40px rgba(0,0,0,.45);animation:ss-print .55s cubic-bezier(.2,.8,.2,1) both}
-@keyframes ss-print{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
-@media (min-width:701px) and (max-width:1180px){.ss-ticket{grid-template-columns:minmax(0,1fr) 112px}
-  .ss-ticket .ss-tposter{display:none}}
-@media (max-width:700px){.ss-ticket{grid-template-columns:1fr}.ss-ticket .ss-tposter{display:none}
-  .ss-stub{border-left:none!important;border-top:2px dashed rgba(243,237,226,.25)}}
-.ss-tposter{background:#17161D}.ss-tposter img{width:100%;height:100%;object-fit:cover;display:block}
-.ss-tposter .ss-noposter{min-height:100%}
-.ss-tmain{padding:18px 20px;min-width:0}
-.ss-stub{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px 10px;
-  border-left:2px dashed rgba(243,237,226,.25);background:rgba(var(--tier-rgb),.14);text-align:center}
-.ss-stub:before,.ss-stub:after{content:"";position:absolute;left:-11px;width:20px;height:20px;border-radius:50%;background:#0A0A0E}
-.ss-stub:before{top:-10px}.ss-stub:after{bottom:-10px}
-.ss-admit{font-size:.62rem;letter-spacing:.3em;font-weight:700;opacity:.75}
-.ss-stub-tier{font-family:'Bebas Neue',sans-serif;font-size:2.1rem;letter-spacing:.06em;line-height:1;color:rgb(var(--tier-rgb))}
-.ss-stub small{font-size:.7rem;opacity:.75;line-height:1.3}
-.ss-verdict{font-size:1.04rem;line-height:1.5;margin-bottom:12px}
-.ss-eyebrow{font-size:.68rem;letter-spacing:.2em;text-transform:uppercase;opacity:.7;font-weight:600}
-.ss-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;padding-top:12px;border-top:1px solid rgba(243,237,226,.12)}
-@media (max-width:700px){.ss-hero-grid{grid-template-columns:1fr}}
-.ss-big{font-family:'Bebas Neue',sans-serif;font-size:2.7rem;letter-spacing:.03em;line-height:1;margin-top:4px;color:#F5C451}
-.ss-sub{font-size:.86rem;opacity:.8;margin-top:4px}
+  .st-key-rail [data-testid="stColumn"]{min-width:84px!important;width:84px!important;flex:0 0 84px!important}}
+/* result card */
+.ss-card{display:grid;grid-template-columns:104px minmax(0,1fr);gap:18px;padding:18px;border-radius:12px;
+  background:#17161D;border:1px solid rgba(243,237,226,.12);border-top:3px solid rgb(var(--tier-rgb))}
+@media (max-width:1180px){.ss-card{grid-template-columns:1fr}.ss-card .ss-cposter{display:none}}
+.ss-cposter img,.ss-cposter .ss-noposter{width:104px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;display:block}
+.ss-cmain{min-width:0}
+.ss-chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.ss-ctitle{font-size:1.2rem;font-weight:700;line-height:1.25;margin-top:2px}
+.ss-tierbadge{flex:none;display:flex;flex-direction:column;align-items:flex-end;padding:6px 12px;border-radius:8px;
+  background:rgb(var(--tier-rgb));color:#0A0A0E;line-height:1.2}
+.ss-tierbadge b{font-size:1.05rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.ss-tierbadge span{font-size:.76rem;font-weight:600}
+.ss-verdict{font-size:1rem;line-height:1.5;margin-bottom:12px}
+.ss-eyebrow{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#C4C0B8;font-weight:600}
+.ss-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;padding-top:12px;
+  border-top:1px solid rgba(243,237,226,.12)}
+.ss-big{font-size:2.3rem;font-weight:700;letter-spacing:-.01em;line-height:1.05;margin-top:4px;color:#F5C451}
+.ss-sub{font-size:.86rem;color:#C4C0B8;margin-top:4px}
 .ss-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.76rem;font-weight:600;
   background:rgba(243,237,226,.10);margin:8px 6px 0 0}
 .ss-high,.ss-ok{background:rgba(52,211,153,.2)} .ss-medium{background:rgba(245,158,11,.24)}
 .ss-low,.ss-bad{background:rgba(240,84,79,.25)}
 .ss-chip[title],.ss-sub[title]{cursor:help}
-.ss-pbar{display:flex;height:10px;border-radius:999px;overflow:hidden;margin:14px 0 8px;background:rgba(243,237,226,.08)}
-.ss-pbar div{animation:ss-grow .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
-@keyframes ss-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ss-pbar{display:flex;height:8px;border-radius:999px;overflow:hidden;margin:14px 0 8px;background:rgba(243,237,226,.08)}
 .ss-plegend{display:flex;gap:14px;flex-wrap:wrap;font-size:.8rem}
 .ss-sw{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px}
 .ss-early{margin-bottom:10px;padding:8px 12px;border-radius:8px;font-size:.84rem;line-height:1.45;
   background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.4)}
 .ss-close{margin-top:8px;font-size:.84rem;font-weight:600;color:#F59E0B}
 .ss-story{font-size:.9rem;line-height:1.6;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,237,226,.12)}
-.ss-foot{margin-top:10px;font-size:.74rem;opacity:.6}
-/* screen map */
-.ss-room{border-radius:16px;padding:18px 16px 14px;background:linear-gradient(180deg,#121117,#0D0C11);
-  border:1px solid rgba(243,237,226,.08)}
-.ss-screen{height:14px;width:78%;margin:0 auto 4px;border-radius:50% 50% 6px 6px/100% 100% 6px 6px;
-  background:linear-gradient(180deg,#FFF7E0,#F5C451);box-shadow:0 0 30px 6px rgba(245,196,81,.35)}
-.ss-beam{height:34px;width:78%;margin:0 auto 6px;clip-path:polygon(0 0,100% 0,88% 100%,12% 100%);
-  background:linear-gradient(180deg,rgba(245,196,81,.18),transparent)}
-.ss-seats{display:grid;grid-template-columns:repeat(4,1fr) 18px repeat(4,1fr);gap:7px 6px;max-width:420px;margin:0 auto}
-.ss-seat{height:16px;border-radius:5px 5px 3px 3px;background:rgba(243,237,226,.08);border-bottom:3px solid rgba(243,237,226,.05)}
-.ss-seat.on{background:rgb(var(--tier-rgb));border-bottom-color:rgba(0,0,0,.35);box-shadow:0 0 10px rgba(var(--tier-rgb),.55);
-  animation:ss-seat .35s ease-out both}
-@keyframes ss-seat{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-.ss-room-cap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;font-size:.78rem;opacity:.75;margin-top:12px}
+.ss-foot{margin-top:10px;font-size:.78rem;color:#C4C0B8}
+/* tier scale */
+.ss-scale{padding:14px 16px 12px;border-radius:12px;background:#17161D;border:1px solid rgba(243,237,226,.12)}
+.ss-scale-track{position:relative;margin-top:26px}
+.ss-scale-bar,.ss-scale-lab{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.ss-seg{height:14px;background:rgba(var(--seg-rgb),.22)}
+.ss-seg:first-child{border-radius:7px 0 0 7px}.ss-seg:last-child{border-radius:0 7px 7px 0}
+.ss-seg.on{background:rgb(var(--seg-rgb))}
+.ss-scale-lab{margin-top:8px;font-size:.8rem;line-height:1.35;color:#C4C0B8}
+.ss-scale-lab b{display:flex;align-items:center;gap:6px;font-size:.86rem;color:#F3EDE2}
+.ss-scale-lab .on b:after{content:"Recommended";font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:4px;
+  background:#F3EDE2;color:#0A0A0E}
+.ss-pin{position:absolute;top:-24px;height:40px;transform:translateX(-50%);display:flex;flex-direction:column;
+  align-items:center;gap:2px;font-size:.74rem;font-weight:700;color:#F3EDE2;white-space:nowrap}
+.ss-pin i{flex:1;width:3px;border-radius:2px;background:#F3EDE2;box-shadow:0 0 0 1px rgba(10,10,14,.8)}
+.ss-scale-cap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:#C4C0B8;
+  margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,237,226,.10)}
 /* actual result, empty state */
-.ss-actual{border-radius:14px;padding:12px 16px;border:1px dashed rgba(245,196,81,.55);background:rgba(245,196,81,.06)}
+.ss-actual{border-radius:12px;padding:12px 16px;border:1px solid rgba(245,196,81,.45);background:rgba(245,196,81,.06)}
 .ss-actual-row{font-size:.98rem;margin-top:4px}
-.ss-empty{border-radius:16px;padding:22px;border:2px dashed rgba(243,237,226,.18);background:rgba(243,237,226,.03)}
-.ss-empty-title{font-family:'Bebas Neue',sans-serif;font-size:1.9rem;letter-spacing:.05em;margin:4px 0 10px}
+.ss-empty{border-radius:12px;padding:22px;border:1px dashed rgba(243,237,226,.25);background:rgba(243,237,226,.03)}
+.ss-empty-title{font-size:1.3rem;font-weight:700;margin:4px 0 10px}
 .ss-empty ul{list-style:none;padding:0;margin:0;display:grid;gap:8px;font-size:1rem}
-.ss-done{opacity:.5} .ss-todo{font-weight:600}
+.ss-done{color:#C4C0B8} .ss-todo{font-weight:600}
 .ss-case{font-size:.9rem;line-height:1.55}
-.ss-credit{margin-top:28px;padding-top:12px;border-top:1px solid rgba(243,237,226,.08);font-size:.72rem;opacity:.5}
+.ss-credit{margin-top:28px;padding-top:12px;border-top:1px solid rgba(243,237,226,.08);font-size:.74rem;color:#ADA9A2}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 """
@@ -357,8 +327,15 @@ for k in [k for k in st.session_state if k.startswith("f_") or k in ("pick", "yt
     st.session_state[k] = st.session_state[k]
 
 
-def header():
-    st.html(f'<div class="ss-top"><div class="ss-brand"><span class="ss-logo">{icon("clapper", 19, "#FFFFFF")}</span>ScreenSmart</div></div>')
+STEPS = ("Pick a film", "Read the screen plan", "Add it to the weekend slate")
+
+
+def header(steps: bool = False):
+    hint = ('<ol class="ss-hint" aria-label="How it works">'
+            + "".join(f"<li><b>{i}</b>{esc(t)}</li>" for i, t in enumerate(STEPS, 1)) + "</ol>") if steps else ""
+    st.html(f'<header class="ss-top"><div class="ss-brand"><span class="ss-logo">{icon("clapper", 17, "#FFFFFF")}'
+            f'</span>ScreenSmart</div><div class="ss-tag">Opening-weekend forecast and release-width recommendation '
+            f'for US films</div>{hint}</header>')
     if paths.is_demo:
         st.warning("Demo data (synthetic films).", icon=":material/science:")
 
@@ -786,8 +763,7 @@ def poster_html(path: str | None, title: str, tier: str | None = None, on: bool 
 
 def hero(r, film):
     p = r.proba
-    segs = "".join(f'<div style="width:{100 * p[t]:.1f}%;background:{TIER_COLORS[t]};animation-delay:{.15 * i:.2f}s"></div>'
-                   for i, t in enumerate(TIERS))
+    segs = "".join(f'<div style="width:{100 * p[t]:.1f}%;background:{TIER_COLORS[t]}"></div>' for t in TIERS)
     legend = "".join(f'<span><i class="ss-sw" style="background:{TIER_COLORS[t]}"></i>{t.title()} '
                      f'<b>{p[t]:.0%}</b></span>' for t in TIERS)
     t2, p2 = runner_up(r)
@@ -807,12 +783,14 @@ def hero(r, film):
              + ('The range narrows as release nears.' if upcoming and r.stage != "final" else '')
              + '</div>' if upcoming or r.stage != "final" else "")
     path = st.session_state.get("f_poster")
-    art = (f'<img src="{poster_url(path)}" alt="">' if path else
+    art = (f'<img src="{poster_url(path)}" alt="{esc(film["title"])} poster">' if path else
            f'<div class="ss-noposter"><div>{icon("clapper", 28)}</div></div>')
-    st.html(f"""<div class="ss-ticket" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
-      <div class="ss-tposter">{art}</div>
-      <div class="ss-tmain">
-        <div class="ss-eyebrow">2 · Screen plan · {esc(film['title'])}</div>
+    st.html(f"""<section class="ss-card" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}" aria-label="Screen plan">
+      <div class="ss-cposter">{art}</div>
+      <div class="ss-cmain">
+        <div class="ss-chead"><div><div class="ss-eyebrow">2 · Screen plan · {film['release_date']:%d %b %Y}</div>
+            <div class="ss-ctitle">{esc(film['title'])}</div></div>
+          <div class="ss-tierbadge" title="Recommended release width"><b>{r.tier}</b><span>{TIER_RANGE[r.tier]}</span></div></div>
         {early}<div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak, about
           <b>{money(r.point)}</b> on opening weekend.</div>
         <div class="ss-hero-grid">
@@ -829,9 +807,7 @@ def hero(r, film):
         {f'<div class="ss-story">{drivers}</div>' if drivers else ''}
         <div class="ss-foot">Advisory: the booking decision stays with you.</div>
       </div>
-      <div class="ss-stub"><span class="ss-admit">ADMIT</span><span class="ss-stub-tier">{r.tier.upper()}</span>
-        <small>{TIER_RANGE[r.tier]}<br>{film['release_date']:%d %b %Y}</small>{icon("ticket", 22, TIER_COLORS[r.tier])}</div>
-    </div>""")
+    </section>""")
 
 
 @st.cache_data(show_spinner=False)
@@ -840,22 +816,30 @@ def tier_peaks(ds: str) -> dict:
     return t.groupby("tier")["peak_theaters"].median().round(-2).astype(int).to_dict()
 
 
-def seat_map(r):
-    """The recommendation as an auditorium: each seat is SEAT_THEATERS theaters, lit up to a typical
-    peak for the recommended tier."""
+SCALE_MAX = 4500  # right end of the wide segment on the tier scale, in theaters
+
+
+def scale_pos(theaters: float) -> float:
+    """Where a theater count sits on the tier scale, in percent: each tier takes an equal third."""
+    lo, hi = config.TIER_LIMITED_MAX, config.TIER_WIDE_MIN
+    for i, (a, b) in enumerate(((0, lo), (lo, hi), (hi, SCALE_MAX))):
+        if theaters < b or i == 2:
+            return 100 * (i + min(max((theaters - a) / (b - a), 0), 1)) / 3
+
+
+def tier_scale(r):
+    """The three tiers on one bar, the recommended one filled, with a marker at a typical peak for it."""
     peak = tier_peaks(ds).get(r.tier, config.TIER_WIDE_MIN)
-    lit, seats = min(48, max(1, round(peak / SEAT_THEATERS))), []
-    for i in range(48):
-        if i % 8 == 4:
-            seats.append("<span></span>")  # aisle
-        on = i < lit
-        seats.append(f'<i class="ss-seat{" on" if on else ""}"'
-                     + (f' style="animation-delay:{i * 22}ms"' if on else "") + "></i>")
-    st.html(f"""<div class="ss-room" style="--tier-rgb:{rgb(TIER_COLORS[r.tier])}">
-      <div class="ss-screen"></div><div class="ss-beam"></div>
-      <div class="ss-seats">{''.join(seats)}</div>
-      <div class="ss-room-cap"><span>{icon("seat", 14)} 1 seat = {SEAT_THEATERS} theaters</span>
-        <span>Typical {r.tier} release: <b>{peak:,}</b> theaters at peak</span></div></div>""")
+    segs = "".join(f'<div class="ss-seg{" on" if t == r.tier else ""}" style="--seg-rgb:{rgb(TIER_COLORS[t])}"></div>'
+                   for t in TIERS)
+    labels = "".join(f'<div class="{"on" if t == r.tier else ""}"><b>{t.title()}</b>{TIER_RANGE[t]}</div>' for t in TIERS)
+    st.html(f"""<div class="ss-scale" role="img" aria-label="Recommended {r.tier} release: {TIER_RANGE[r.tier]}.
+        A typical {r.tier} release peaks at {peak:,} theaters.">
+      <div class="ss-scale-track"><div class="ss-scale-bar">{segs}</div>
+        <span class="ss-pin" style="left:{scale_pos(peak):.1f}%">{peak:,}<i></i></span></div>
+      <div class="ss-scale-lab">{labels}</div>
+      <div class="ss-scale-cap"><span>Marker: a typical {r.tier} release peaks at <b>{peak:,}</b> theaters</span>
+        <span>Each tier takes a third of the bar, so it is not to scale.</span></div></div>""")
 
 
 def empty_state(missing: list[str]):
@@ -865,35 +849,20 @@ def empty_state(missing: list[str]):
       <div class="ss-empty-title">Needed for a forecast</div><ul>{items}</ul></div>""")
 
 
-def marquee():
-    bulbs = "<i></i>" * 26
-    steps = [("clapper", "Pick a film", "Tap a 2024 poster below, or start a new film with title, date, distributor "
-                                       "and genre."),
-             ("seat", "Get the screen plan", "Limited, standard or wide, with the expected opening weekend and why."),
-             ("calendar", "Plan the weekend", "Add films to the weekend slate and compare them side by side.")]
-    cards = "".join(f'<div class="ss-step"><span class="ss-step-n">{icon(ic, 18, "#0A0A0E")}</span><div><b>{i}. {h}</b>'
-                    f'<span>{b}</span></div></div>' for i, (ic, h, b) in enumerate(steps, 1))
-    st.html(f"""<div class="ss-stage"><div class="ss-curtain l"></div><div class="ss-curtain r"></div>
-      <div class="ss-sign"><div class="ss-bulbs">{bulbs}</div>
-        <div class="ss-board"><div class="ss-kicker">Now planning · US theatrical releases</div>
-          <div class="ss-headline">How wide should this film open?</div></div>
-        <div class="ss-bulbs">{bulbs}</div>
-        <div class="ss-steps">{cards}</div></div></div>""")
-
-
 def poster_rail(n: int = 8):
     t = test_films()
+    t = t[[bool(POSTERS.get(f, {}).get("poster")) for f in t["film_id"]]]  # examples always show a poster
     wide = t[t["tier"] == "wide"]
     wide = pd.concat([wide[wide["film_id"] == "dune-part-two-2024"], wide[wide["film_id"] != "dune-part-two-2024"]])
     picks = pd.concat([wide.head(4), t[t["tier"] == "standard"].head(2), t[t["tier"] == "limited"].head(2)])
-    st.html(f'<div class="ss-rail-h">{icon("ticket", 22, GOLD)} Now showing · 2024 releases</div>')
-    cols = st.container(key="rail").columns(n)
+    st.html('<div class="ss-rail-h">2024 examples: pick one to see its forecast next to what happened</div>')
+    cols = st.container(key="rail").columns(n, gap="small")
     for col, row in zip(cols, picks.head(n).itertuples()):
         with col:
-            st.html(poster_html(POSTERS.get(row.film_id, {}).get("poster"), row.title, row.tier,
+            st.html(poster_html(POSTERS[row.film_id]["poster"], row.title, row.tier,
                                 on=st.session_state.get("pick") == row.film_id))
             st.button(row.title, key=f"rail_{row.film_id}", on_click=pick_film, args=(row.film_id,),
-                      width="stretch", type="tertiary")
+                      width="stretch", type="tertiary", help=f"{row.title} (opened {row.tier})")
 
 
 def actual_card(r, ex):
@@ -1099,10 +1068,10 @@ def results(film, overrides, ex):
                       mime="text/html", icon=":material/download:", width="stretch", on_click="ignore")
     if ex:
         actual_card(r, ex)
-    st.markdown("##### Screen map", help=f"Lights up a typical peak for the recommended tier. Tiers: limited "
-                                          f"{TIER_RANGE['limited']}, standard {TIER_RANGE['standard']}, "
-                                          f"wide {TIER_RANGE['wide']}.")
-    seat_map(r)
+    st.markdown("##### Release width", help=f"The recommended tier on the scale of all three, with a typical peak "
+                                             f"for it. Tiers: limited {TIER_RANGE['limited']}, standard "
+                                             f"{TIER_RANGE['standard']}, wide {TIER_RANGE['wide']}.")
+    tier_scale(r)
     st.markdown(f"##### Forecast and {COV}% range")
     range_chart(r, ex)
     best_weekend(film, overrides, r, ex)
@@ -1126,11 +1095,10 @@ def results(film, overrides, ex):
 
 def page_forecast():
     init_form()
-    marquee()
-    poster_rail()
-    st.html('<div class="ss-strip"></div>')
     test = test_films().set_index("film_id")
-    pick, _ = st.columns([2, 3])
+    rail, pick = st.columns([2.35, 1], gap="large", vertical_alignment="center")
+    with rail:
+        poster_rail()
     pick.selectbox("Or choose any film", [NEW] + test.index.tolist(), key="pick", on_change=on_pick,
                    format_func=lambda i: "＋ New film" if i == NEW else
                    f"{test.loc[i, 'title']} · 2024 · opened {test.loc[i, 'tier']}",
@@ -1656,7 +1624,7 @@ pages = {
         st.Page(safe(page_card), title="Model card", icon=":material/badge:", url_path="model-card")],
 }
 page = st.navigation(pages, position="top")
-header()
+header(steps=page.title == PAGES["forecast"].title)
 page.run()
 st.html('<div class="ss-credit">Posters and film details from TMDB. This product uses the TMDB API but is not '
         'endorsed or certified by TMDB.</div>')
