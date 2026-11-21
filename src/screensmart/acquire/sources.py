@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
-from ..config import Paths
+from ..config import ROOT, Paths
 from ..utils import log, normalize_title
 from .common import Cache, Http, best_title_match, run_collector
 
@@ -101,7 +101,12 @@ def tmdb_lookup(title: str, year: int, http: Http, auth: dict) -> dict:
     best, score = best_title_match(title, year, results, "title", "release_date")
     if not best or score < 80:
         return {}
-    r = http.get(f"{TMDB_BASE}/movie/{best['id']}", {**auth, "append_to_response": "credits,release_dates"})
+    return tmdb_details(best["id"], score, http, auth)
+
+
+def tmdb_details(tmdb_id: int, score: float, http: Http, auth: dict) -> dict:
+    """One TMDb film's details, flattened to the raw columns."""
+    r = http.get(f"{TMDB_BASE}/movie/{int(tmdb_id)}", {**auth, "append_to_response": "credits,release_dates"})
     if not r.ok:
         raise RuntimeError(f"TMDb details HTTP {r.status_code}")
     d = r.json()
@@ -126,14 +131,27 @@ def tmdb_lookup(title: str, year: int, http: Http, auth: dict) -> dict:
     }
 
 
+def tmdb_overrides(paths: Paths) -> dict:
+    """film_id -> TMDb id from data/manual/tmdb_overrides_<ds>.csv (film_id,tmdb_id), used instead of
+    searching. Delete a film's cache file to re-fetch it after adding a row."""
+    f = ROOT / "data" / "manual" / f"tmdb_overrides_{paths.dataset}.csv"
+    if not f.exists():
+        return {}
+    o = pd.read_csv(f, dtype={"film_id": str}).dropna()
+    return {fid.strip(): int(tid) for fid, tid in zip(o["film_id"], o["tmdb_id"])}
+
+
 def collect_tmdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
     key = os.environ.get("TMDB_API_KEY")
     if not key:
         log.warning("tmdb: TMDB_API_KEY not set, skipping (metadata will be imputed)")
         return None
     http, auth = tmdb_client(key)
+    overrides = tmdb_overrides(paths)
 
     def fetch(row):
+        if row.film_id in overrides:  # a reviewer named the right TMDb film: no search
+            return tmdb_details(overrides[row.film_id], 100.0, http, auth)
         return tmdb_lookup(row.title, pd.Timestamp(row.release_date).year, http, auth)
 
     return run_collector(films, Cache(paths.cache, "tmdb"), fetch, lambda row, v: [v],

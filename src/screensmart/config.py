@@ -23,6 +23,8 @@ TIERS = ["limited", "standard", "wide"]
 # Films whose widest release is below this are festival or qualifying runs with
 # no real allocation decision (proposal 3.3). Set from the EDA histogram.
 MIN_PEAK_THEATERS = 25
+# Event cinema (opera, concerts, sport, TV episodes): every release from these is an event screening.
+EVENT_DISTRIBUTORS = ("Fathom Events", "Trafalgar Releasing")
 
 # Forecast ranges (proposal 3.5.1).
 INTERVAL_COVERAGE = 0.80

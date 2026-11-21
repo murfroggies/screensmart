@@ -93,8 +93,10 @@ def run_collector(
     """Fetch every row not yet cached, then flatten the whole cache to `out_csv`.
     Rows are films by default; `key` names the column that picks the cache file and
     `id_cols` the columns copied into every output row."""
-    todo = [r for _, r in films.iterrows() if cache.get(r[key]) is None]
-    cached = len(films) - len(todo)
+    # Rows with _fetch False are written from the cache but never fetched (films the screen removed:
+    # their cached data stays in the CSV, so a rule that needs it, like runtime, still sees it).
+    todo = [r for _, r in films.iterrows() if cache.get(r[key]) is None and r.get("_fetch", True) is not False]
+    cached = sum(cache.get(r[key]) is not None for _, r in films.iterrows())
     if limit:
         todo = todo[:limit]
     log.info("%s: %d films cached, %d to fetch", name, cached, len(todo))

@@ -36,6 +36,10 @@ REASONS = {
     "gross_per_theater": "earnings per theater far from similar films",
     "isolation_forest": "unusual mix of numbers",
     "nonpositive_gross": "opening gross is zero or below",
+    "event_distributor": "event-cinema distributor",
+    "opening_incomplete": "opening weekend incomplete in the box office file",
+    "thin_record": "fewer than 3 days of box office data",
+    "manual": "manual decision",
 }
 
 

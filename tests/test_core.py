@@ -521,3 +521,157 @@ def test_early_trends_ignores_everything_after_day_minus_29(tmp_path):
         f.write_text(json.dumps({"weeks": weekly_interest(df, kw, TRENDS_ANCHOR, rd)}))
         summaries.append(_trends(f))
     assert summaries[0] == summaries[1] and summaries[0]["early_trends_peak"] > 0
+
+
+# ----------------------------------------------------------------------------- box office cleaning
+BO_COLS = {"date": "date", "title": "title", "gross": "revenue", "theaters": "theaters", "distributor": "distributor"}
+
+
+def _days(title, start, grosses, theaters, dist="Universal Pictures"):
+    dates = pd.date_range(start, periods=len(grosses)) if isinstance(start, str) else start
+    th = theaters if isinstance(theaters, list) else [theaters] * len(grosses)
+    return pd.DataFrame({"date": dates, "title": title, "revenue": grosses, "theaters": th, "distributor": dist})
+
+
+def test_one_film_split_across_two_spellings_is_merged_without_double_counting():
+    from screensmart.acquire.boxoffice import films_from_daily
+    raw = pd.concat([
+        _days("Jurassic World Dominion", "2022-06-10", [59.7e6], 4676),
+        _days("Jurassic World: Dominion", "2022-06-11", [46.9e6, 38.6e6, 12.7e6], 4676),
+        _days("Jurassic World Dominion", "2022-06-12", [30e6], 4676),  # same date under both: keep the larger
+    ])
+    f = films_from_daily(raw, BO_COLS)
+    assert len(f) == 1 and f.loc[0, "title"] == "Jurassic World Dominion"
+    assert f.loc[0, "opening_gross"] == pytest.approx(59.7e6 + 46.9e6 + 38.6e6)
+    assert f.loc[0, "total_gross"] == pytest.approx(59.7e6 + 46.9e6 + 38.6e6 + 12.7e6)
+    assert f.loc[0, "merged_titles"] == "Jurassic World: Dominion"
+
+
+@pytest.mark.parametrize("a,b,same", [
+    ("The Covenant", "Guy Ritchie's the Covenant", True),
+    ("Big George Foreman: The Miraculous Story of the Once and Future Heavyweight Champion of the World",
+     "Big George Foreman", True),
+    ("Mrs. Harris Goes to Paris", "Mrs Harris Goes to Paris", True),
+    ("Shrek", "Shrek 2", False),
+    ("The Secret Life of Pets", "The Secret Life of Pets 2", False),
+    ("The Grinch", "How the Grinch Stole Christmas2020 Re-release", False),
+    ("Us", "Trust Us Now", False),
+])
+def test_same_film_title(a, b, same):
+    from screensmart.acquire.boxoffice import same_film_title
+    assert same_film_title(a, b) is same
+
+
+def test_spellings_merge_only_with_the_same_distributor_and_nearby_dates():
+    from screensmart.acquire.boxoffice import films_from_daily
+    other_dist = pd.concat([_days("The Covenant", "2023-04-21", [2e6] * 3, 2611, "MGM"),
+                            _days("Guy Ritchie's the Covenant", "2023-04-22", [1e5] * 3, 2611, "Sony")])
+    far_apart = pd.concat([_days("The Covenant", "2023-04-21", [2e6] * 3, 2611, "MGM"),
+                           _days("Guy Ritchie's the Covenant", "2023-05-10", [1e5] * 3, 2611, "MGM")])
+    assert len(films_from_daily(other_dist, BO_COLS)) == 2
+    assert len(films_from_daily(far_apart, BO_COLS)) == 2
+
+
+def test_preview_screenings_before_a_gap_are_not_the_opening():
+    from screensmart.acquire.boxoffice import films_from_daily
+    # Aquaman: fan screenings on Sat 15 Dec, nothing for 5 days, then the release.
+    raw = pd.concat([_days("Aquaman", "2018-12-15", [2.9e6], 1225, "Warner Bros."),
+                     _days("Aquaman", "2018-12-21", [27.7e6, 21.3e6, 18.8e6, 10.9e6], 4125, "Warner Bros.")])
+    f = films_from_daily(raw, BO_COLS).iloc[0]
+    assert f["release_date"] == pd.Timestamp("2018-12-21") and f["preview_days"] == 1
+    assert f["opening_gross"] == pytest.approx(27.7e6 + 21.3e6 + 18.8e6)
+    assert f["total_gross"] == pytest.approx(2.9e6 + 27.7e6 + 21.3e6 + 18.8e6 + 10.9e6)  # previews stay in the total
+
+
+def test_a_platform_release_or_a_busy_preview_stays_the_release():
+    from screensmart.acquire.boxoffice import films_from_daily
+    # A week in 10 cinemas, a gap, then 600: the first week is the release, not previews.
+    platform = pd.concat([_days("Small Film", "2021-11-19", [5e4] * 5, 10, "A24"),
+                          _days("Small Film", "2021-12-03", [4e5] * 3, 600, "A24")])
+    assert films_from_daily(platform, BO_COLS).iloc[0]["release_date"] == pd.Timestamp("2021-11-19")
+    # Early days in over half the later theater count are part of the run.
+    busy = pd.concat([_days("Big Film", "2018-12-14", [3e6], 3000), _days("Big Film", "2018-12-21", [2e7] * 3, 4000)])
+    assert films_from_daily(busy, BO_COLS).iloc[0]["release_date"] == pd.Timestamp("2018-12-14")
+
+
+def test_incomplete_opening_weekend_is_flagged():
+    from screensmart.acquire.boxoffice import films_from_daily
+    from screensmart.preprocess import opening_incomplete
+    raw = pd.concat([
+        _days("Fridays Only", pd.to_datetime(["2021-07-16", "2021-07-23", "2021-07-30"]), [13e6, 3e6, 1e6], 3965),
+        _days("Starts Saturday Wide", "2024-09-21", [1e6] * 5, 1949),  # Friday missing
+        _days("Starts Saturday Small", "2024-03-23", [2e4] * 5, 40),
+        _days("Complete", "2024-03-22", [1e6] * 5, 1000),
+        _days("Wednesday Opener", pd.to_datetime(["2024-03-20", "2024-03-21", "2024-03-22", "2024-03-24"]),
+              [1e6] * 4, 1000),  # Saturday of its opening weekend missing
+    ])
+    f = films_from_daily(raw, BO_COLS).set_index("title")
+    flagged = opening_incomplete(f.reset_index()).set_axis(f.index)
+    assert flagged.to_dict() == {"Fridays Only": True, "Starts Saturday Wide": True, "Starts Saturday Small": False,
+                                 "Complete": False, "Wednesday Opener": True}
+
+
+def test_thin_records_are_flagged_unless_cut_off_by_the_end_of_the_data():
+    from screensmart.acquire.boxoffice import films_from_daily
+    from screensmart.preprocess import thin_record
+    raw = pd.concat([_days("Two Days", "2024-11-01", [9e4, 5e4], 1348),
+                     _days("Long Run", "2024-11-01", [1e6] * 60, 3000),  # runs to the end of the file
+                     _days("Late Release", "2024-12-30", [1e6] * 2, 3000)])
+    f = films_from_daily(raw, BO_COLS)
+    assert dict(zip(f["title"], thin_record(f))) == {"Two Days": True, "Long Run": False, "Late Release": False}
+
+
+def _screen_input(n=40):
+    rng = np.random.default_rng(0)
+    th = rng.integers(100, 4000, n).astype(float)
+    return pd.DataFrame({"film_id": [f"f{i}" for i in range(n)], "title": [f"Film {i}" for i in range(n)],
+                         "release_date": pd.Timestamp("2022-03-04"), "distributor": "Universal Pictures",
+                         "opening_gross": th * rng.uniform(2000, 4000, n), "opening_theaters": th,
+                         "peak_theaters": th, "total_gross": th * 9000, "runtime": 110.0})
+
+
+def test_event_cinema_distributors_are_removed_by_default(tmp_path):
+    from screensmart.preprocess import screen_anomalies
+    d = _screen_input()
+    d.loc[0, ["distributor", "title"]] = ["Fathom Events", "Verdi: Aida"]
+    d.loc[1, ["distributor", "title"]] = ["Trafalgar Releasing", "A Concert"]
+    kept, flags = screen_anomalies(d, SimpleNamespace(dataset="unit-test", reports=tmp_path))
+    assert flags.loc[[0, 1], "event_distributor"].all() and not flags.loc[2:, "event_distributor"].any()
+    assert not {"f0", "f1"} & set(kept["film_id"])
+    review = pd.read_csv(tmp_path / "anomaly_review.csv").set_index("film_id")
+    assert review.loc["f0", "default_action"] == "remove"
+
+
+def test_a_manual_decision_works_for_any_film_flagged_or_not(tmp_path):
+    from screensmart.preprocess import anomaly_review, read_anomaly_decisions
+    f = tmp_path / "anomaly_decisions_real.csv"
+    f.write_text("film_id,decision\nf2,remove\nf0,keep\nf9,Remove \nghost-film,remove\nf3,maybe\n")
+    dec = read_anomaly_decisions(f)
+    assert dec.to_dict() == {"f2": "remove", "f0": "keep", "f9": "remove", "ghost-film": "remove"}
+    d = _screen_input(10)
+    flags = pd.DataFrame({"event_distributor": [True] + [False] * 9, "isolation_forest": [False] * 10}, index=d.index)
+    r = anomaly_review(d, flags, dec).set_index("film_id")
+    assert r.loc["f0", "default_action"] == "remove" and r.loc["f0", "decision"] == "keep"
+    assert r.loc["f2", "reasons"] == "manual" and r.loc["f2", "decision"] == "remove"  # not flagged by any rule
+    assert set(r.index) == {"f0", "f2", "f9"}
+
+
+def test_tmdb_override_names_the_film_instead_of_searching(tmp_path, monkeypatch):
+    from screensmart.acquire import sources
+    monkeypatch.setattr(sources, "ROOT", tmp_path)
+    assert sources.tmdb_overrides(SimpleNamespace(dataset="real")) == {}
+    (tmp_path / "data" / "manual").mkdir(parents=True)
+    (tmp_path / "data" / "manual" / "tmdb_overrides_real.csv").write_text("film_id,tmdb_id\ncovenant-2023,882569\n")
+    assert sources.tmdb_overrides(SimpleNamespace(dataset="real")) == {"covenant-2023": 882569}
+
+
+def test_collector_writes_cached_films_it_is_told_not_to_fetch(tmp_path):
+    from screensmart.acquire.common import Cache, run_collector
+    cache = Cache(tmp_path, "src")
+    cache.put("removed", {"runtime": 7})
+    films = pd.DataFrame({"film_id": ["kept", "removed", "never"], "title": "t", "release_date": "2024-01-01",
+                          "_fetch": [True, False, False]})
+    fetched = []
+    out = run_collector(films, cache, lambda r: fetched.append(r.film_id) or {"runtime": 100},
+                        lambda r, v: [v], tmp_path / "x.csv", "src")
+    assert fetched == ["kept"] and sorted(out["film_id"]) == ["kept", "removed"]

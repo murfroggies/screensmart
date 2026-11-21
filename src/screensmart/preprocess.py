@@ -28,6 +28,11 @@ EVENT_PATTERN = re.compile(
     re.I,
 )
 RUN_DAYS_COMPLETE = 120
+WIDE_OPENING_THEATERS = 600  # a release this wide that first appears on a Saturday or Sunday lost its Friday
+MIN_RECORD_DAYS = 3
+# Rules whose flags remove a film unless a reviewer keeps it (Isolation Forest flags are only listed).
+AUTO_REMOVE = ["event_title", "event_distributor", "runtime", "gross_per_theater", "nonpositive_gross",
+               "opening_incomplete", "thin_record"]
 # A partial pull would tie missing data to whichever films happened to be fetched first, so a
 # source is used only once it covers this share of the films in every split.
 MIN_SOURCE_COVERAGE = 0.5
@@ -145,7 +150,10 @@ def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.
     drops = read_match_decisions(match_decisions_file(paths))
     out = films.set_index("film_id")
     # Films the collectors work on: below-threshold runs and event screenings never enter the study.
-    eligible = films[(films["peak_theaters"] >= config.MIN_PEAK_THEATERS) & ~films["title"].str.contains(EVENT_PATTERN)]
+    # The film-level rules of the anomaly screen apply here too, so coverage is measured on films that can stay.
+    eligible = films[(films["peak_theaters"] >= config.MIN_PEAK_THEATERS) & ~films["title"].str.contains(EVENT_PATTERN)
+                     & ~films["distributor"].isin(config.EVENT_DISTRIBUTORS) & ~opening_incomplete(films)
+                     & ~thin_record(films)]
     for name in SOURCES:
         f = paths.raw / f"{name}.csv"
         if not f.exists():
@@ -198,20 +206,77 @@ def attach_collection_parts(films: pd.DataFrame, paths: Paths) -> pd.DataFrame:
 
 
 # ----------------------------------------------------------------------------- screening
+def opening_incomplete(d: pd.DataFrame) -> pd.Series:
+    """The box office file lacks part of the opening weekend: a Friday-to-Sunday day on or after
+    the release date has no record, or a release in WIDE_OPENING_THEATERS or more theaters first
+    appears on a Saturday or Sunday (its Friday is missing). The opening would read too low."""
+    if "opening_days_missing" not in d:  # a release-level export has no daily records to check
+        return pd.Series(False, index=d.index)
+    weekend_start = pd.to_datetime(d["release_date"]).dt.weekday >= 5
+    wide = pd.to_numeric(d["opening_theaters"], errors="coerce") >= WIDE_OPENING_THEATERS
+    return (pd.to_numeric(d["opening_days_missing"], errors="coerce").fillna(0) > 0) | (weekend_start & wide)
+
+
+def thin_record(d: pd.DataFrame) -> pd.Series:
+    """Fewer than MIN_RECORD_DAYS days of data in the whole run, unless the run is cut off by the
+    end of the file (it may still be going)."""
+    if "record_days" not in d:
+        return pd.Series(False, index=d.index)
+    cut_off = d["cut_off_by_data_end"].fillna(False).astype(bool)
+    return (pd.to_numeric(d["record_days"], errors="coerce") < MIN_RECORD_DAYS) & ~cut_off
+
+
+def read_anomaly_decisions(path) -> pd.Series:
+    """film_id -> keep|remove from data/manual/anomaly_decisions_<ds>.csv (empty if missing)."""
+    if not path.exists():
+        return pd.Series(dtype=str)
+    d = pd.read_csv(path, dtype=str).fillna("")
+    d["decision"] = d["decision"].str.strip().str.lower()
+    bad = d[~d["decision"].isin(["keep", "remove"])]
+    if len(bad):
+        log.warning("anomaly decisions: ignoring %d rows whose decision is not keep or remove", len(bad))
+    d = d[d["decision"].isin(["keep", "remove"])].assign(film_id=lambda x: x["film_id"].str.strip())
+    return d.drop_duplicates("film_id", keep="last").set_index("film_id")["decision"]
+
+
+def anomaly_review(d: pd.DataFrame, flags: pd.DataFrame, decisions: pd.Series) -> pd.DataFrame:
+    """Every flagged film, plus every film with a manual decision, with its reasons, default and
+    final decision. A decision applies to any film still in the data, flagged or not."""
+    flagged = flags.any(axis=1)
+    decided = d["film_id"].isin(decisions.index)
+    unknown = sorted(set(decisions.index) - set(d["film_id"]))
+    if unknown:
+        log.warning("anomaly decisions: %d film_ids not in the screened films (removed earlier or renamed): %s",
+                    len(unknown), ", ".join(unknown[:10]))
+    rows = flagged | decided
+    review = d.loc[rows, ["film_id", "title", "release_date", "opening_gross", "opening_theaters",
+                          "peak_theaters", "runtime"]].copy()
+    review["reasons"] = flags[rows].apply(lambda r: ",".join(r.index[r.to_numpy()]), axis=1).replace("", "manual")
+    auto = flags[[c for c in AUTO_REMOVE if c in flags]].any(axis=1)[rows]
+    review["default_action"] = np.where(auto, "remove", np.where(flagged[rows], "keep (review)", "keep"))
+    review["decision"] = review["film_id"].map(decisions).fillna(review["default_action"].str.split(" ").str[0])
+    return review
+
+
 def screen_anomalies(df: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Flag records that should not be modelled (proposal 3.3, anomaly detection).
 
-    Domain rules (event titles, implausible runtimes) and extreme gross-per-theater
-    values are removed by default, since each is a deterministic, documented rule.
-    Isolation Forest flags are only listed for manual review. A reviewer overrides any
-    default in data/manual/anomaly_decisions.csv (columns film_id, decision=keep|remove).
+    Domain rules (event titles and event-cinema distributors, implausible runtimes, an opening
+    weekend the box office file only partly records, runs with under MIN_RECORD_DAYS days of data)
+    and extreme gross-per-theater values are removed by default, since each is a deterministic,
+    documented rule. Isolation Forest flags are only listed for manual review. A reviewer sets
+    keep or remove for any film in data/manual/anomaly_decisions_<ds>.csv (film_id, decision),
+    flagged or not.
     """
     d = df.copy()
     if "runtime" not in d:
         d["runtime"] = np.nan
     flags = pd.DataFrame(index=d.index)
     flags["event_title"] = d["title"].str.contains(EVENT_PATTERN)
+    flags["event_distributor"] = d["distributor"].isin(config.EVENT_DISTRIBUTORS)
     flags["runtime"] = d["runtime"].notna() & ~d["runtime"].between(40, 240)
+    flags["opening_incomplete"] = opening_incomplete(d)
+    flags["thin_record"] = thin_record(d)
 
     # Gross per theater, compared with films on a similar number of theaters (platform
     # releases naturally earn far more per screen than wide ones).
@@ -235,17 +300,8 @@ def screen_anomalies(df: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.D
     iso = IsolationForest(contamination=0.01, random_state=config.SEED).fit(num)
     flags["isolation_forest"] = iso.predict(num) == -1
 
-    auto_remove = flags[["event_title", "runtime", "gross_per_theater", "nonpositive_gross"]].any(axis=1)
-    review = d.loc[flags.any(axis=1), ["film_id", "title", "release_date", "opening_gross", "opening_theaters",
-                                       "peak_theaters", "runtime"]].copy()
-    review["reasons"] = flags[flags.any(axis=1)].apply(lambda r: ",".join(r.index[r.to_numpy()]), axis=1)
-    review["default_action"] = np.where(auto_remove[review.index], "remove", "keep (review)")
-
-    decisions_file = config.ROOT / "data" / "manual" / f"anomaly_decisions_{paths.dataset}.csv"
-    review["decision"] = review["default_action"].str.split(" ").str[0]
-    if decisions_file.exists():
-        dec = pd.read_csv(decisions_file).set_index("film_id")["decision"]
-        review["decision"] = review["film_id"].map(dec).fillna(review["decision"])
+    decisions = read_anomaly_decisions(config.ROOT / "data" / "manual" / f"anomaly_decisions_{paths.dataset}.csv")
+    review = anomaly_review(d, flags, decisions)
     remove_ids = set(review.loc[review["decision"] == "remove", "film_id"])
     review.to_csv(paths.reports / "anomaly_review.csv", index=False)
     log.info("anomaly screen: %d flagged, %d removed, %d kept for review",

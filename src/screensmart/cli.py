@@ -43,13 +43,12 @@ def main(argv=None) -> None:
         if paths.is_demo:
             raise SystemExit("collect runs on real data: put your Box Office Mojo export in data/real/raw/ first")
         processed = paths.processed / "films.parquet"
-        if processed.exists():  # after `build`: only films that survived the exclusions
-            import pandas as pd
-            everything = pd.read_parquet(processed)[["film_id", "title", "release_date"]]
-        else:
-            everything = load_films(paths.raw)
+        everything = load_films(paths.raw)[["film_id", "title", "release_date"]]
+        if processed.exists():  # after `build`: fetch only films that survived the exclusions, but keep
+            import pandas as pd  # every cached film in the raw CSVs so the exclusion rules still see them
+            everything["_fetch"] = everything["film_id"].isin(set(pd.read_parquet(processed)["film_id"]))
         study = study_films(everything)
-        study.to_csv(paths.interim / "film_list.csv", index=False)
+        study.drop(columns="_fetch", errors="ignore").to_csv(paths.interim / "film_list.csv", index=False)
         for s in a.sources.split(","):
             s = s.strip()
             # Star power and franchise history look back at earlier films, so TMDb covers every
