@@ -11,13 +11,13 @@ import pandas as pd
 
 from . import config
 from .acquire.common import Http, best_title_match
-from .acquire.sources import article_views, tmdb_client, tmdb_lookup
+from .acquire.sources import article_views, parse_trends_csv, tmdb_client, tmdb_lookup, weekly_interest
 from .config import Paths
-from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_wiki
+from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_trends, early_wiki
 from .explain import contributions, film_label
 from .features import SIGNAL_FEATURES, build_features, count_earlier_parts, nearest_holiday
 from .pipeline import load_bundle
-from .preprocess import summarise_wikipedia
+from .preprocess import summarise_trends, summarise_wikipedia
 from .stage2 import CLASSES, confidence_label, stage2_matrix
 from .utils import distributor_tier
 
@@ -39,6 +39,7 @@ class Forecast:
     features: pd.Series
     stage: str = "final"
     test: dict = field(default_factory=dict)  # 2024 results of the model that made this forecast
+    imputed: frozenset = frozenset()  # model inputs that were blank and filled with a typical value
 
 
 # When a forecast is made, and so which model makes it. Buzz for the early model ends 29 days
@@ -180,7 +181,8 @@ class Forecaster:
         Xc = X1 if stage == "final" else self.s1.transformer.transform(X, row["distributor_tier"])
         return Forecast(np.exp(point), np.exp(lo), np.exp(hi), tier, dict(zip(CLASSES, proba.round(4))),
                         confidence_label(float(proba.max())), drivers, base_value,
-                        self.comparables(Xc, exclude=f["film_id"]), X1.iloc[0], stage, self.horizons_test[stage])
+                        self.comparables(Xc, exclude=f["film_id"]), X1.iloc[0], stage, self.horizons_test[stage],
+                        frozenset(imputed))
 
     def weekends(self, film: dict, overrides: dict | None = None, stage: str = "final", weeks: int = 4) -> pd.DataFrame:
         """The same film opening on each weekday-matched date up to `weeks` weeks either side.
@@ -211,6 +213,22 @@ class Forecaster:
                              "opening_$M": (t["opening_gross"] / 1e6).round(2).to_numpy(),
                              "peak_theaters": t["peak_theaters"].astype(int).to_numpy(),
                              "tier": t["tier"].to_numpy()})
+
+
+def trends_from_csv(text: str, release_date) -> dict:
+    """A Google Trends download -> the Trends model inputs, computed exactly as in training: daily values to
+    weeks before release (acquire.sources.weekly_interest), then preprocess.summarise_trends for the final
+    model and early.early_trends for weeks 8 to 5. A window that isn't over yet gives None for that model."""
+    daily, film_col, anchor_col = parse_trends_csv(text)
+    weeks = {w: v for w, v in weekly_interest(daily, film_col, anchor_col, release_date).items() if -8 <= w <= -1}
+    if not weeks:
+        raise ValueError("None of the file's dates fall in the 8 weeks before this film's release date.")
+    final = None
+    if -1 in weeks:
+        rows = pd.DataFrame([{"film_id": "upload", "week": w, "interest": v[0], "anchor": v[1]} for w, v in weeks.items()])
+        final = {k: float(v) for k, v in summarise_trends(rows).iloc[0].items()}
+    early = early_trends(weeks) if -5 in weeks else None
+    return {"final": final, "early": early or None, "weeks": sorted(weeks), "film_term": film_col}
 
 
 def fetch_wikipedia(title: str, release_date, today=None) -> dict | None:

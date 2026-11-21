@@ -798,3 +798,109 @@ def test_dashboard_text_colours_meet_wcag_aa():
     assert len(tiers) == 3
     for fg, bg in pairs:
         assert _contrast(fg, bg) >= 4.5, (fg, bg)
+
+
+# ----------------------------------------------------------------------------- forecast page advice
+def test_tier_ranges_use_2018_to_2023_and_flag_estimates_outside_them():
+    from screensmart.advice import tier_check, tier_opening_ranges
+    rows = [{"split": s, "year": y, "tier": "wide", "opening_gross": g}
+            for s, y, gs in (("train", 2019, range(1, 11)), ("val", 2023, range(11, 21)))
+            for g in (x * 1e6 for x in gs)]
+    rows += [{"split": "test", "year": 2024, "tier": "wide", "opening_gross": 1e9}]  # 2024 must be ignored
+    ranges = tier_opening_ranges(pd.DataFrame(rows))
+    lo, hi = ranges["wide"]
+    assert lo == pytest.approx(2.9e6) and hi == pytest.approx(18.1e6)
+    assert tier_check(5e6, "wide", ranges) is None
+    msg = tier_check(0.43e6, "wide", ranges)
+    assert msg == "A wide release usually opens between $2.9M and $18M. This forecast is $430K"
+    assert "usually opens" in tier_check(50e6, "wide", ranges)
+
+
+def test_money_is_rounded_to_two_significant_figures():
+    from screensmart.advice import sig_money
+    assert [sig_money(x) for x in (6.7e6, 179.6e6, 55.8e6, 428e3, 1.23e9, 999_999, 37_400)] == \
+        ["$6.7M", "$180M", "$56M", "$430K", "$1.2B", "$1.0M", "$37K"]
+
+
+def _drivers(rows):
+    d = pd.DataFrame(rows, columns=["feature", "label", "contribution_log", "value"])
+    return d.assign(pct=100 * (np.exp(d["contribution_log"]) - 1))
+
+
+def test_blank_budget_gets_one_line_and_a_missing_details_entry():
+    import math
+    from screensmart.advice import group_drivers
+    d = _drivers([("log_budget", "Budget", math.log(1.10), math.log(30e6)),  # the typical value filled in
+                  ("missing_budget", "Missing data: Budget", math.log(0.40), 1.0),
+                  ("summer", "Summer release", math.log(1.2), 1.0)])
+    lines, missing = group_drivers(d, imputed={"log_budget"})
+    assert "Budget not given" in lines["label"].tolist()
+    assert not lines["label"].str.contains("Missing data").any() and "log_budget" not in lines["feature"].tolist()
+    assert lines["contribution_log"].sum() == pytest.approx(d["contribution_log"].sum())  # nothing lost
+    assert [m["text"] for m in missing] == [
+        "Budget not given: forecast lowered by about 56%. Films without a known budget are usually small. "
+        "Add it if you know it."]
+
+
+def test_filled_budget_folds_its_flag_into_one_budget_line():
+    import math
+    from screensmart.advice import group_drivers
+    d = _drivers([("log_budget", "Budget", math.log(4.0), math.log(190e6)),
+                  ("missing_budget", "Missing data: Budget", math.log(1.5), 0.0)])
+    lines, missing = group_drivers(d)
+    assert lines["label"].tolist() == ["Budget: $190M"] and missing == []
+    assert lines["pct"].iloc[0] == pytest.approx(500)  # x4 then x1.5
+
+
+def test_blank_buzz_without_a_flag_is_reported_and_cast_wording_follows_input():
+    import math
+    from screensmart.advice import group_drivers
+    d = _drivers([("trends_peak", "Google search interest (peak)", math.log(1.3), 40.0),
+                  ("trends_mean", "Google search interest (average)", 0.0, 20.0),
+                  ("star_power", "Star power", math.log(1.5), 1.0),
+                  ("missing_star", "Missing data: Star", math.log(1.1), 1.0)])
+    lines, missing = group_drivers(d, imputed={"trends_peak", "trends_mean"}, typed={"star"})
+    labels = {m["key"]: m["text"] for m in missing}
+    assert labels["trends"].startswith("Google search interest not given: forecast raised by about 30%.")
+    assert labels["star"].startswith("Cast and director not in the box office history: forecast raised by about 65%.")
+
+
+GOOGLE_TRENDS_CSV = "Category: All categories\n\nDay,{film}: (United States),movie tickets: (United States)\n{rows}\n"
+
+
+def test_trends_csv_upload_matches_the_training_values(tmp_path):
+    import json
+    from screensmart.acquire.sources import TRENDS_ANCHOR, parse_trends_csv, weekly_interest
+    from screensmart.early import _trends
+    from screensmart.predict import trends_from_csv
+    from screensmart.preprocess import summarise_trends
+    rd = pd.Timestamp("2026-12-25")
+    days = pd.date_range(rd - pd.Timedelta(days=56), rd - pd.Timedelta(days=1))
+    rng = np.random.default_rng(3)
+    film = [("<1" if i < 5 else str(int(v))) for i, v in enumerate(rng.integers(0, 100, len(days)))]
+    anchor = [str(int(v)) for v in rng.integers(20, 80, len(days))]
+    text = GOOGLE_TRENDS_CSV.format(film="Example Action Film movie", rows="\n".join(
+        f"{d:%Y-%m-%d},{a},{b}" for d, a, b in zip(days, film, anchor)))
+    daily, film_col, anchor_col = parse_trends_csv(text)
+    assert film_col == "Example Action Film movie: (United States)" and anchor_col.startswith(TRENDS_ANCHOR)
+    assert daily[film_col].iloc[0] == 0 and daily.index[0] == days[0]  # "<1" read as 0, as pytrends gives it
+
+    # Training path: pytrends-style daily frame -> collector weeks -> preprocess / early.
+    kw = "Example Action Film movie"
+    py = pd.DataFrame({kw: [0 if v == "<1" else int(v) for v in film], TRENDS_ANCHOR: [int(v) for v in anchor]},
+                      index=days)
+    weeks = weekly_interest(py, kw, TRENDS_ANCHOR, rd)
+    rows = pd.DataFrame([{"film_id": "x", "week": w, "interest": v[0], "anchor": v[1]} for w, v in weeks.items()])
+    train_final = summarise_trends(rows).iloc[0].to_dict()
+    (tmp_path / "x.json").write_text(json.dumps({"weeks": {str(w): v for w, v in weeks.items()}}))
+    train_early = _trends(tmp_path / "x.json")
+
+    got = trends_from_csv(text, rd)
+    assert got["weeks"] == list(range(-8, 0))
+    assert got["final"] == pytest.approx(train_final) and got["early"] == pytest.approx(train_early)
+
+
+def test_trends_csv_without_the_anchor_is_rejected():
+    from screensmart.acquire.sources import parse_trends_csv
+    with pytest.raises(ValueError, match="movie tickets"):
+        parse_trends_csv("Category: All categories\n\nDay,Dune movie: (United States)\n2026-01-01,5\n2026-01-02,7\n")

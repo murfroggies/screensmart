@@ -450,6 +450,50 @@ def weekly_interest(df: pd.DataFrame, keyword: str, anchor: str, release_date) -
     return {int(w): [float(row[keyword]), float(row[anchor])] for w, row in means.iterrows()}
 
 
+def trends_keyword(title: str) -> str:
+    """The search term the collector asks Google Trends about for a film."""
+    return f"{title} movie"[:100]
+
+
+def trends_explore_url(title: str, release_date) -> str:
+    """A trends.google.com link with the same query the collector makes: the film's term and the anchor,
+    United States, from 56 days to 1 day before release. Google scales each download to 0-100 over that
+    window, so the window must match for the numbers to mean the same as in training."""
+    from urllib.parse import quote
+    start, end = _window(release_date)
+    q = ",".join(quote(t) for t in (trends_keyword(title), TRENDS_ANCHOR))
+    return f"https://trends.google.com/trends/explore?date={start:%Y-%m-%d}%20{end:%Y-%m-%d}&geo=US&q={q}&hl=en-US"
+
+
+def parse_trends_csv(text: str) -> tuple[pd.DataFrame, str, str]:
+    """The CSV that trends.google.com downloads -> (daily values indexed by date, film column, anchor column).
+
+    The file starts with lines such as "Category: All categories" and a blank line before the header row.
+    "<1" means interest above zero but below 1; it is read as 0, which is how the collector's data
+    (pytrends) records it."""
+    import csv
+    import io
+    rows = [r for r in csv.reader(io.StringIO(text.lstrip("﻿"))) if any(c.strip() for c in r)]
+    start = next((i for i, r in enumerate(rows)
+                  if len(r) >= 2 and i + 1 < len(rows) and pd.notna(pd.to_datetime(rows[i + 1][0], errors="coerce"))
+                  and pd.isna(pd.to_datetime(r[0], errors="coerce"))), None)
+    if start is None:
+        raise ValueError("This doesn't look like a Google Trends download: no date column found.")
+    header = [h.strip() for h in rows[start]]
+    anchor_col = next((h for h in header[1:] if h.lower().startswith(TRENDS_ANCHOR)), None)
+    if anchor_col is None:
+        raise ValueError(f'The file has no "{TRENDS_ANCHOR}" column. Compare the film with "{TRENDS_ANCHOR}".')
+    film_col = next((h for h in header[1:] if h != anchor_col), None)
+    if film_col is None:
+        raise ValueError("The file has no column for the film.")
+    body = [r for r in rows[start + 1:] if len(r) >= len(header)]
+    df = pd.DataFrame([r[:len(header)] for r in body], columns=header)
+    df.index = pd.to_datetime(df.pop(header[0]))
+    for c in df.columns:
+        df[c] = pd.to_numeric(df[c].str.strip().replace("<1", "0"), errors="coerce")
+    return df[[film_col, anchor_col]], film_col, anchor_col
+
+
 def collect_trends(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
     """Weekly US search interest over the eight weeks before release.
 
@@ -468,7 +512,7 @@ def collect_trends(films: pd.DataFrame, paths: Paths, limit: int | None = None) 
 
     def fetch(row):
         start, end = _window(row.release_date)
-        kw = f"{row.title} movie"[:100]
+        kw = trends_keyword(row.title)
         for wait in (*TRENDS_BLOCK_WAITS, None):
             try:
                 py.build_payload([kw, TRENDS_ANCHOR], timeframe=f"{start:%Y-%m-%d} {end:%Y-%m-%d}", geo="US")

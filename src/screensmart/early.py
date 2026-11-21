@@ -105,7 +105,12 @@ def early_wiki(views: dict, release: pd.Timestamp) -> dict:
 
 
 def _trends(path) -> dict:
-    weeks = json.loads(path.read_text()).get("weeks", {})
+    return early_trends(json.loads(path.read_text()).get("weeks", {}))
+
+
+def early_trends(weeks: dict) -> dict:
+    """{week: [film interest, anchor interest]} (as acquire.sources.weekly_interest makes it) -> the
+    early Trends features from weeks 8 to 5 before release. The dashboard's CSV upload uses this too."""
     t = pd.DataFrame([(int(w), *v) for w, v in weeks.items() if -8 <= int(w) <= -5],
                      columns=["week", "interest", "anchor"])
     if t.empty:
