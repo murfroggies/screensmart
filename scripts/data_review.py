@@ -1,6 +1,7 @@
 """docs/data_review.md: every cleaning rule with its count per split, and the manual review decisions.
 
     .venv/bin/python scripts/data_review.py [--dataset real] [--before data/real/processed_backup_<date>]
+        [--wiki-before <processed before redirects> --wiki-redirects <processed before manual titles>]
 
 Run after `screensmart build`. Counts come from the box office roll-up, artifacts/<ds>/reports/anomaly_review.csv
 and data/<ds>/processed/. `--before` names an older processed folder to compare tier counts against.
@@ -80,10 +81,93 @@ def row(name, counts) -> str:
 HEADER = ["| Rule | " + " | ".join(SPLIT_NAMES[k] for k in SPLITS) + " | All |", "|---|" + "---|" * (len(SPLITS) + 1)]
 
 
+WIKI_REASONS = {  # what the manual Wikipedia entry does and why, checked against each article's move history
+    "alpha-2018": "Adds \"Alpha (film)\", the article's title until 2019. It is now a disambiguation page.",
+    "escape-room-2019": "Adds \"Escape Room (film)\", the article's title from May 2018 to 2021. It is now a "
+                        "disambiguation page.",
+    "love-again-2023": "Adds \"Love Again (film)\", the article's title from Nov 2022 to 2025. It is now a "
+                       "disambiguation page.",
+    "ma-2019": "Adds \"Ma (film)\", the article's title until 2023. It is now a disambiguation page.",
+    "anna-2019": "Adds \"Anna (2019 film)\", the article's title from Apr 2019 to 2021. It is now a "
+                 "disambiguation page.",
+    "air-2023": "Adds \"Air (2023 film)\", the article's title from Jan 2023 to 2024. It is now a "
+                "disambiguation page.",
+    "tarot-2024": "Adds \"Tarot (2024 film)\", the article's title from Jan to Jul 2024. It is now a "
+                  "disambiguation page.",
+    "protege-2021": "Was matched to a 2007 Hong Kong film. Now reads \"The Protégé\", the 2021 film's article.",
+    "clifford-the-big-red-dog-2021": "Was matched to the franchise article. Now reads \"Clifford the Big Red Dog "
+                                     "(film)\".",
+    "get-out-2018": "Leaves out \"Get Out\" and \"Get out\" up to 17 Dec 2017: \"Get Out\" was a disambiguation "
+                    "page until the film's article moved there, and \"Get out\" pointed to it.",
+    "sanju-2018": "Leaves out \"Sanju\" up to 31 May 2018: it pointed to the village article Sanjoo until the "
+                  "film's article moved there.",
+}
+
+
+def wiki_study(d: Path) -> pd.DataFrame:
+    """Study films (those in the model table) with their Wikipedia columns."""
+    f = pd.read_parquet(d / "films.parquet")
+    t = pd.read_parquet(d / "model_table.parquet", columns=["film_id", "split"])
+    return f.merge(t, on="film_id").set_index("film_id")
+
+
+def wiki_low(f: pd.DataFrame) -> int:
+    """2,000+ theater films with Wikipedia data whose 4-week views per opening dollar are under a tenth
+    of the median for such films: views that look missing rather than low."""
+    w = f[(f["peak_theaters"] >= 2000) & f["wiki_days"].notna()]
+    r = w["wiki_views_28d"] / w["opening_gross"]
+    return int((r < 0.1 * r.median()).sum())
+
+
+def wiki_section(paths: Paths, before: Path, redirects: Path) -> list[str]:
+    stages = {"Before": wiki_study(before), "With redirects": wiki_study(redirects),
+              "Now": wiki_study(paths.processed)}
+    out = ["## 5. Wikipedia page views", "",
+           "Wikimedia counts a visit to a redirect only under the redirect's title, not under the article it "
+           "leads to. A film whose article was renamed after release had its pre-release views on the old title, "
+           "so they were missed. The collector now adds the daily views of every title that redirects to the "
+           "film's article. A day with no data on any title stays missing.", "",
+           "Some release-time titles later became disambiguation pages, so they are no longer redirects. "
+           f"`data/manual/wikipedia_overrides_{paths.dataset}.csv` can add such titles (`extra_titles`) and leave "
+           "out a title that was a different page at the time (`exclude`). Every entry was checked against the "
+           "article's move history.", "",
+           "Study films (train, validation and test). \"Low\" means a film on 2,000+ theaters whose 4-week views per "
+           "opening dollar are under a tenth of the usual, which usually means the views were not found.", "",
+           "| | " + " | ".join(stages) + " |", "|---|---|---|---|"]
+    out.append("| No Wikipedia data | " + " | ".join(f"{int(f['wiki_days'].isna().sum()):,}" for f in stages.values()) + " |")
+    out.append("| Some data but under 56 days | " + " | ".join(
+        f"{int((f['wiki_days'].notna() & (f['wiki_days'] < 56)).sum()):,}" for f in stages.values()) + " |")
+    out.append("| Low (2,000+ theaters) | " + " | ".join(f"{wiki_low(f):,}" for f in stages.values()) + " |")
+    b, r = stages["Before"], stages["With redirects"]
+    both = b.index.intersection(r.index)
+    cols = ["wiki_views_28d", "wiki_views_7d", "wiki_views_early", "wiki_days"]
+    bv, rv = b.loc[both, cols].astype(float), r.loc[both, cols].astype(float)
+    changed = int((~((bv == rv) | (bv.isna() & rv.isna())).all(axis=1)).sum())  # exact; missing on both = same
+    out += ["", f"Counting redirects changed the Wikipedia numbers of {changed:,} of {len(both):,} study films.", "",
+            "Manual entries (views in the 28 days before release, and in days 29 to 56 before):", "",
+            "| Film | Split | Fix | 28 days, before | 28 days, with redirects | 28 days, now | "
+            "Days 29-56, before | Days 29-56, now |", "|---|---|---|---|---|---|---|---|"]
+    now = stages["Now"]
+    fmt = lambda v: "none" if pd.isna(v) else f"{v:,.0f}"
+    for fid, why in WIKI_REASONS.items():
+        if fid not in now.index:
+            continue
+        n = now.loc[fid]
+        out.append(f"| {n['title']} ({pd.Timestamp(n['release_date']).year}) | {n['split']} | {why} | "
+                   f"{fmt(b.loc[fid, 'wiki_views_28d']) if fid in b.index else 'none'} | "
+                   f"{fmt(r.loc[fid, 'wiki_views_28d']) if fid in r.index else 'none'} | {fmt(n['wiki_views_28d'])} | "
+                   f"{fmt(b.loc[fid, 'wiki_views_early']) if fid in b.index else 'none'} | {fmt(n['wiki_views_early'])} |")
+    out += ["", "The two films still low are concert films (Taylor Swift: The Eras Tour and Renaissance: A Film by "
+            "Beyoncé), whose views are probably just low for their opening gross.", ""]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="real")
     ap.add_argument("--before", default=None)
+    ap.add_argument("--wiki-before", default=None, help="processed folder from before redirects were counted")
+    ap.add_argument("--wiki-redirects", default=None, help="processed folder with redirects, before manual titles")
     args = ap.parse_args()
     paths = Paths(args.dataset)
     rolled = load_films(paths.raw)
@@ -173,7 +257,7 @@ def main():
             "directed by Andrew Hyatt (id 1057006).", "",
             f"From `data/manual/wikipedia_overrides_{paths.dataset}.csv`: Sight (2024) reads page views from "
             "\"Sight (2024 film)\", the article's title in the eight weeks before release. It was later renamed "
-            "\"Sight (2023 film)\", and page views stay with the old title, so the search found almost none.", "",
+            "\"Sight (2023 film)\". The other Wikipedia fixes are in section 5.", "",
             "Kept as the rules decide:", "",
             "- Films with \"YYYY Re-release\" in the title stay excluded. This also drops a few foreign films whose "
             "first US release Box Office Mojo labels that way (Cold War, Arctic, Mary Magdalene).",
@@ -183,8 +267,12 @@ def main():
             "as Winnie the Pooh: Blood and Honey and Lifemark. This is on purpose: an event booking is not the "
             "weekly allocation decision ScreenSmart models.", ""]
 
-    # 5. Result.
-    out += ["## 5. Result", "", "| | " + " | ".join(SPLIT_NAMES[k] for k in SPLITS[:3]) + " |", "|---|---|---|---|"]
+    # 5. Wikipedia page views.
+    if args.wiki_before and args.wiki_redirects:
+        out += wiki_section(paths, Path(args.wiki_before), Path(args.wiki_redirects))
+
+    # 6. Result.
+    out += ["## 6. Result", "", "| | " + " | ".join(SPLIT_NAMES[k] for k in SPLITS[:3]) + " |", "|---|---|---|---|"]
     n = table["split"].value_counts()
     out.append("| Films in the model table | " + " | ".join(f"{n.get(k, 0):,}" for k in SPLITS[:3]) + " |")
     tiers = table.groupby(["tier", "split"]).size().unstack(fill_value=0)

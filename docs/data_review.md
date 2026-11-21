@@ -75,7 +75,7 @@ The other 21 uncertain TMDb matches were checked and are correct (marked keep).
 
 From `data/manual/tmdb_overrides_real.csv`, used instead of a title search: The Covenant (2023) uses TMDb's "Guy Ritchie's The Covenant" (id 882569), and Sight (2024) uses TMDb's "Sight" directed by Andrew Hyatt (id 1057006).
 
-From `data/manual/wikipedia_overrides_real.csv`: Sight (2024) reads page views from "Sight (2024 film)", the article's title in the eight weeks before release. It was later renamed "Sight (2023 film)", and page views stay with the old title, so the search found almost none.
+From `data/manual/wikipedia_overrides_real.csv`: Sight (2024) reads page views from "Sight (2024 film)", the article's title in the eight weeks before release. It was later renamed "Sight (2023 film)". The other Wikipedia fixes are in section 5.
 
 Kept as the rules decide:
 
@@ -83,7 +83,41 @@ Kept as the rules decide:
 - Films removed for earning under $100 per theater on opening weekend stay removed: their cinema release was a token one alongside video on demand.
 - The event-cinema rule also removes a few story films that Fathom Events booked as limited events, such as Winnie the Pooh: Blood and Honey and Lifemark. This is on purpose: an event booking is not the weekly allocation decision ScreenSmart models.
 
-## 5. Result
+## 5. Wikipedia page views
+
+Wikimedia counts a visit to a redirect only under the redirect's title, not under the article it leads to. A film whose article was renamed after release had its pre-release views on the old title, so they were missed. The collector now adds the daily views of every title that redirects to the film's article. A day with no data on any title stays missing.
+
+Some release-time titles later became disambiguation pages, so they are no longer redirects. `data/manual/wikipedia_overrides_real.csv` can add such titles (`extra_titles`) and leave out a title that was a different page at the time (`exclude`). Every entry was checked against the article's move history.
+
+Study films (train, validation and test). "Low" means a film on 2,000+ theaters whose 4-week views per opening dollar are under a tenth of the usual, which usually means the views were not found.
+
+| | Before | With redirects | Now |
+|---|---|---|---|
+| No Wikipedia data | 194 | 171 | 171 |
+| Some data but under 56 days | 114 | 95 | 93 |
+| Low (2,000+ theaters) | 20 | 10 | 2 |
+
+Counting redirects changed the Wikipedia numbers of 677 of 1,446 study films.
+
+Manual entries (views in the 28 days before release, and in days 29 to 56 before):
+
+| Film | Split | Fix | 28 days, before | 28 days, with redirects | 28 days, now | Days 29-56, before | Days 29-56, now |
+|---|---|---|---|---|---|---|---|
+| Alpha (2018) | train | Adds "Alpha (film)", the article's title until 2019. It is now a disambiguation page. | none | 401 | 127,719 | none | 28,570 |
+| Escape Room (2019) | train | Adds "Escape Room (film)", the article's title from May 2018 to 2021. It is now a disambiguation page. | none | 57 | 154,720 | none | 38,165 |
+| Love Again (2023) | val | Adds "Love Again (film)", the article's title from Nov 2022 to 2025. It is now a disambiguation page. | none | 8 | 112,016 | none | 42,868 |
+| Ma (2019) | train | Adds "Ma (film)", the article's title until 2023. It is now a disambiguation page. | 2,248 | 2,248 | 602,463 | 1,098 | 103,537 |
+| Anna (2019) | train | Adds "Anna (2019 film)", the article's title from Apr 2019 to 2021. It is now a disambiguation page. | none | 2,035 | 145,880 | none | 30,450 |
+| Air (2023) | val | Adds "Air (2023 film)", the article's title from Jan 2023 to 2024. It is now a disambiguation page. | none | 413 | 458,410 | none | 337,396 |
+| Tarot (2024) | test | Adds "Tarot (2024 film)", the article's title from Jan to Jul 2024. It is now a disambiguation page. | none | 89 | 122,748 | none | 39,953 |
+| The Protege (2021) | train | Was matched to a 2007 Hong Kong film. Now reads "The Protégé", the 2021 film's article. | 2,651 | 2,677 | 75,166 | 1,727 | 26,599 |
+| Clifford the Big Red Dog (2021) | train | Was matched to the franchise article. Now reads "Clifford the Big Red Dog (film)". | 55,185 | 61,761 | 118,780 | 19,917 | 68,053 |
+| Get Out (2018) | train | Leaves out "Get Out" and "Get out" up to 17 Dec 2017: "Get Out" was a disambiguation page until the film's article moved there, and "Get out" pointed to it. | 931,790 | 1,020,524 | 1,020,524 | 144,816 | 598,823 |
+| Sanju (2018) | train | Leaves out "Sanju" up to 31 May 2018: it pointed to the village article Sanjoo until the film's article moved there. | 513,810 | 639,841 | 639,841 | 1,542 | 462,878 |
+
+The two films still low are concert films (Taylor Swift: The Eras Tour and Renaissance: A Film by Beyoncé), whose views are probably just low for their opening gross.
+
+## 6. Result
 
 | | Train 2018-22 | Validation 2023 | Test 2024 |
 |---|---|---|---|
