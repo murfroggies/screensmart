@@ -675,3 +675,13 @@ def test_collector_writes_cached_films_it_is_told_not_to_fetch(tmp_path):
     out = run_collector(films, cache, lambda r: fetched.append(r.film_id) or {"runtime": 100},
                         lambda r, v: [v], tmp_path / "x.csv", "src")
     assert fetched == ["kept"] and sorted(out["film_id"]) == ["kept", "removed"]
+
+
+def test_wikipedia_override_names_the_article_title_used_before_release(tmp_path, monkeypatch):
+    from screensmart.acquire import sources
+    monkeypatch.setattr(sources, "ROOT", tmp_path)
+    (tmp_path / "data" / "manual").mkdir(parents=True)
+    (tmp_path / "data" / "manual" / "wikipedia_overrides_real.csv").write_text(
+        "film_id,article\nsight-2024,Sight (2024 film)\n")
+    assert sources.wikipedia_overrides(SimpleNamespace(dataset="real")) == {"sight-2024": "Sight (2024 film)"}
+    assert sources.tmdb_overrides(SimpleNamespace(dataset="real")) == {}

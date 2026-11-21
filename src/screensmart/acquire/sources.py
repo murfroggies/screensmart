@@ -35,6 +35,7 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
     Wikimedia throttles clients that give no contact, so set WIKI_CONTACT in .env; without
     it requests are paced at one per 0.6 s, with it at one per 0.3 s."""
     http = Http(min_interval=0.3 if os.environ.get("WIKI_CONTACT") else 0.6)
+    overrides = wikipedia_overrides(paths)
     api = "https://en.wikipedia.org/w/api.php"
 
     def find_article(title: str, year: int) -> str | None:
@@ -51,7 +52,7 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
 
     def fetch(row):
         rd = pd.Timestamp(row.release_date)
-        article = find_article(row.title, rd.year)
+        article = overrides.get(row.film_id) or find_article(row.title, rd.year)
         if not article:
             return {}
         start, end = _window(rd)
@@ -131,14 +132,26 @@ def tmdb_details(tmdb_id: int, score: float, http: Http, auth: dict) -> dict:
     }
 
 
-def tmdb_overrides(paths: Paths) -> dict:
-    """film_id -> TMDb id from data/manual/tmdb_overrides_<ds>.csv (film_id,tmdb_id), used instead of
-    searching. Delete a film's cache file to re-fetch it after adding a row."""
-    f = ROOT / "data" / "manual" / f"tmdb_overrides_{paths.dataset}.csv"
+def manual_overrides(paths: Paths, source: str, column: str) -> dict:
+    """film_id -> value from data/manual/<source>_overrides_<ds>.csv (film_id,<column>): a reviewer
+    names the right record, used instead of searching. Move a film's cache file aside to re-fetch it."""
+    f = ROOT / "data" / "manual" / f"{source}_overrides_{paths.dataset}.csv"
     if not f.exists():
         return {}
-    o = pd.read_csv(f, dtype={"film_id": str}).dropna()
-    return {fid.strip(): int(tid) for fid, tid in zip(o["film_id"], o["tmdb_id"])}
+    o = pd.read_csv(f, dtype=str).dropna()
+    return {fid.strip(): v.strip() for fid, v in zip(o["film_id"], o[column])}
+
+
+def tmdb_overrides(paths: Paths) -> dict:
+    """film_id -> TMDb id from data/manual/tmdb_overrides_<ds>.csv (film_id,tmdb_id)."""
+    return {k: int(v) for k, v in manual_overrides(paths, "tmdb", "tmdb_id").items()}
+
+
+def wikipedia_overrides(paths: Paths) -> dict:
+    """film_id -> article from data/manual/wikipedia_overrides_<ds>.csv (film_id,article). Page views stay
+    with the title an article had at the time, so a film whose article was renamed after release needs
+    the title it had in the eight weeks before."""
+    return manual_overrides(paths, "wikipedia", "article")
 
 
 def collect_tmdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
