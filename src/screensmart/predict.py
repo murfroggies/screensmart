@@ -11,7 +11,7 @@ import pandas as pd
 
 from . import config
 from .acquire.common import Http, best_title_match
-from .acquire.sources import tmdb_client, tmdb_lookup
+from .acquire.sources import article_views, tmdb_client, tmdb_lookup
 from .config import Paths
 from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_wiki
 from .explain import contributions, film_label
@@ -233,13 +233,11 @@ def fetch_wikipedia(title: str, release_date, today=None) -> dict | None:
     start, end = rd - 56 * day, min(rd - day, yesterday)
     if end < start:
         return out
-    art = best["title"].replace(" ", "_").replace("/", "%2F")
-    url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
-           f"{art}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
-    items = http.get(url).json().get("items", [])
-    if not items:
+    found = article_views(best["title"], start, end, http)  # plus redirects: views under a title used before a rename
+    out["article"] = found["article"]
+    if not found["views"]:
         return out
-    views = {pd.Timestamp(i["timestamp"][:8]): i["views"] for i in items}
+    views = {pd.Timestamp(d): v for d, v in found["views"].items()}
     if yesterday >= rd - CUTOFF * day:
         out["early"] = early_wiki(views, rd)
     if yesterday >= rd - 2 * day:

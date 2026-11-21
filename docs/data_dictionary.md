@@ -32,7 +32,7 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 83.3% | 1,195 |
+| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 85.4% | 1,225 |
 
 ## Film attribute
 
@@ -128,9 +128,9 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_wiki_views_28d` | Wikipedia | Log page views in the 28 days before release. | 86.6% | 1,251 |
-| `log_wiki_views_7d` | Wikipedia | Log page views in the 7 days before release. | 86.6% | 1,243 |
-| `wiki_growth` | Wikipedia | Log ratio of mean daily views in the last week to the three weeks before it. | 85.5% | 1,236 |
+| `log_wiki_views_28d` | Wikipedia | Log page views in the 28 days before release. | 88.2% | 1,275 |
+| `log_wiki_views_7d` | Wikipedia | Log page views in the 7 days before release. | 88.2% | 1,272 |
+| `wiki_growth` | Wikipedia | Log ratio of mean daily views in the last week to the three weeks before it. | 87.1% | 1,260 |
 
 ## Early reception
 

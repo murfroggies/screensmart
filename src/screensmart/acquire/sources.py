@@ -30,13 +30,73 @@ def _window(release_date) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 # --------------------------------------------------------------------------- Wikipedia
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+PAGEVIEWS = "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
+
+
+def article_and_redirects(title: str, http: Http) -> tuple[str, list[str]]:
+    """The article a title leads to now, and every title that redirects to it.
+
+    A renamed article leaves its old title behind as a redirect. Wikimedia counts a visit under the
+    title the reader requested: redirects "aren't counted as views of the actual page"
+    (https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/concepts/page-views.html,
+    details at https://wikitech.wikimedia.org/wiki/Analytics/Data_Lake/Traffic/Pageviews/Redirects).
+    So a film read under its old title before release has those views only on the redirect, and
+    adding the redirects' views to the article's never counts a visit twice."""
+    params = {"action": "query", "titles": title, "redirects": 1, "prop": "redirects", "rdlimit": "max",
+              "rdnamespace": 0, "format": "json"}
+    target, redirects = title, []
+    while True:
+        r = http.get(WIKI_API, params)
+        if not r.ok:
+            raise RuntimeError(f"redirects HTTP {r.status_code}")
+        body = r.json()
+        for page in body.get("query", {}).get("pages", {}).values():
+            if "missing" not in page:
+                target = page.get("title", target)
+                redirects += [x["title"] for x in page.get("redirects", [])]
+        if "continue" not in body:
+            break
+        params = {**params, **body["continue"]}
+    return target, sorted(set(redirects) - {target})
+
+
+def daily_views(title: str, start: pd.Timestamp, end: pd.Timestamp, http: Http) -> dict[str, int]:
+    """{YYYYMMDD: views} for one title. Days without data are absent (404 = no views in the window)."""
+    url = f"{PAGEVIEWS}{title.replace(' ', '_').replace('/', '%2F')}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00"
+    r = http.get(url)
+    if not r.ok and r.status_code != 404:  # rate limit or outage: raise so the film is retried
+        raise RuntimeError(f"pageviews HTTP {r.status_code}")
+    return {i["timestamp"][:8]: int(i["views"]) for i in (r.json().get("items", []) if r.ok else [])}
+
+
+def add_daily_views(series: list[dict]) -> dict[str, int]:
+    """Day-by-day sum over titles. A day with no data on any title stays missing, not zero."""
+    out: dict[str, int] = {}
+    for views in series:
+        for day, v in views.items():
+            out[day] = out.get(day, 0) + v
+    return dict(sorted(out.items()))
+
+
+def article_views(title: str, start: pd.Timestamp, end: pd.Timestamp, http: Http) -> dict:
+    """Daily views of a film's article plus every title redirecting to it (old names after a rename)."""
+    article, redirects = article_and_redirects(title, http)
+    by_title = {t: daily_views(t, start, end, http) for t in [article, *redirects]}
+    # Each title's own views are kept too, so a redirect that was a different page at the time (a
+    # disambiguation page that later pointed at the film) can be spotted.
+    return {"article": article, "redirects": redirects, "views": add_daily_views(list(by_title.values())),
+            "by_title": {t: v for t, v in by_title.items() if v}}
+
+
 def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame:
-    """Daily page views for the film's English Wikipedia article (no key needed).
+    """Daily page views for the film's English Wikipedia article plus every title that redirects to it
+    (no key needed).
     Wikimedia throttles clients that give no contact, so set WIKI_CONTACT in .env; without
     it requests are paced at one per 0.6 s, with it at one per 0.3 s."""
     http = Http(min_interval=0.3 if os.environ.get("WIKI_CONTACT") else 0.6)
     overrides = wikipedia_overrides(paths)
-    api = "https://en.wikipedia.org/w/api.php"
+    api = WIKI_API
 
     def find_article(title: str, year: int) -> str | None:
         r = http.get(api, {"action": "query", "list": "search", "srsearch": f"{title} {year} film",
@@ -56,13 +116,7 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
         if not article:
             return {}
         start, end = _window(rd)
-        url = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
-               f"{article.replace(' ', '_').replace('/', '%2F')}/daily/{start:%Y%m%d}00/{end:%Y%m%d}00")
-        r = http.get(url)
-        if not r.ok and r.status_code != 404:  # 404 = article exists but has no views in the window
-            raise RuntimeError(f"pageviews HTTP {r.status_code}")
-        items = r.json().get("items", []) if r.ok else []
-        return {"article": article, "views": {i["timestamp"][:8]: i["views"] for i in items}}
+        return article_views(article, start, end, http)  # the article plus its redirects (renamed titles)
 
     def to_rows(row, v):
         rd = pd.Timestamp(row.release_date)

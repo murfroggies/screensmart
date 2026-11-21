@@ -685,3 +685,53 @@ def test_wikipedia_override_names_the_article_title_used_before_release(tmp_path
         "film_id,article\nsight-2024,Sight (2024 film)\n")
     assert sources.wikipedia_overrides(SimpleNamespace(dataset="real")) == {"sight-2024": "Sight (2024 film)"}
     assert sources.tmdb_overrides(SimpleNamespace(dataset="real")) == {}
+
+
+# ----------------------------------------------------------------------------- Wikipedia redirects
+class _FakeWiki:
+    """Wikipedia API and page view API for one renamed article: 'Sight (2024 film)' -> 'Sight (2023 film)'."""
+
+    def __init__(self, views):
+        self.views = views  # title -> {YYYYMMDD: views}
+
+    def get(self, url, params=None, retries=6):
+        if "api.php" in url:
+            body = {"query": {"redirects": [{"from": params["titles"], "to": "Sight (2023 film)"}]
+                              if params["titles"] != "Sight (2023 film)" else [],
+                              "pages": {"1": {"title": "Sight (2023 film)",
+                                              "redirects": [{"title": "Sight (2024 film)"}]}}}}
+            return SimpleNamespace(ok=True, status_code=200, json=lambda: body)
+        title = url.split("/user/")[1].split("/daily/")[0].replace("_", " ")
+        items = [{"timestamp": f"{d}00", "views": v} for d, v in self.views.get(title, {}).items()]
+        return SimpleNamespace(ok=bool(items), status_code=200 if items else 404, json=lambda: {"items": items})
+
+
+def test_a_redirect_s_views_are_added_to_the_article_s():
+    from screensmart.acquire.sources import article_views
+    fake = _FakeWiki({"Sight (2023 film)": {"20240501": 5, "20240502": 7},
+                      "Sight (2024 film)": {"20240430": 100, "20240501": 900}})
+    for asked in ("Sight (2023 film)", "Sight (2024 film)"):  # the search result or an override naming the old title
+        v = article_views(asked, pd.Timestamp("2024-03-29"), pd.Timestamp("2024-05-23"), fake)
+        assert v["article"] == "Sight (2023 film)" and v["redirects"] == ["Sight (2024 film)"]
+        assert v["views"] == {"20240430": 100, "20240501": 905, "20240502": 7}
+        assert v["by_title"]["Sight (2024 film)"] == {"20240430": 100, "20240501": 900}
+
+
+def test_days_with_no_data_on_any_title_stay_missing():
+    from screensmart.acquire.sources import add_daily_views
+    combined = add_daily_views([{"20240501": 5}, {"20240503": 2}, {}])
+    assert combined == {"20240501": 5, "20240503": 2} and "20240502" not in combined
+
+
+def test_early_window_reads_the_combined_views():
+    from screensmart.acquire.sources import article_views
+    from screensmart.early import early_wiki
+    rd = pd.Timestamp("2024-05-24")
+    days = pd.date_range(rd - pd.Timedelta(days=56), rd - pd.Timedelta(days=1))
+    old = {d.strftime("%Y%m%d"): 1000 for d in days if (d - rd).days <= -29}  # read under the old title
+    new = {d.strftime("%Y%m%d"): 3 for d in days}
+    v = article_views("Sight (2023 film)", days[0], days[-1], _FakeWiki({"Sight (2024 film)": old,
+                                                                         "Sight (2023 film)": new}))
+    e = early_wiki(v["views"], rd)
+    assert e["early_wiki_views_28d"] == 28 * 1000 + 28 * 3
+    assert e == early_wiki({d: old[d] + new[d] for d in old}, rd)
