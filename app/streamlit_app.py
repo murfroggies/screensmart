@@ -694,9 +694,10 @@ def final_buzz(yt_key: bool, used: set[str]):
         a, b = st.columns(2)
         a.number_input("Posts, last 4 weeks", 0.0, key="f_reddit_posts")
         b.number_input("Comments, last 4 weeks", 0.0, key="f_reddit_comments", step=10.0)
-    missing = [name for k, name in (("youtube", "YouTube trailer"), ("reddit", "Reddit")) if k not in used]
-    if missing:
-        st.caption(f"{' and '.join(missing)} counts aren't part of this forecast yet.")
+    notes = (["YouTube trailer counts aren't part of this forecast yet."] if "youtube" not in used else []) \
+        + (["Reddit wasn't collected."] if "reddit" not in used else [])
+    if notes:
+        st.caption(" ".join(notes))
     with st.expander("Advanced"):
         a, b = st.columns(2)
         a.number_input("Wikipedia growth", -5.0, 5.0, key="f_wiki_growth", step=0.05,

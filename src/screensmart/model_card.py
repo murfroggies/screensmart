@@ -27,7 +27,10 @@ def write_model_card(paths: Paths, save: bool = True) -> str:
         "",
         f"Dataset: **{paths.dataset}**" + (" (SYNTHETIC DEMO DATA - numbers below are not findings)" if paths.is_demo else ""),
         f"Trained: {m['trained_at']} · train {m['n_train']} films (2018-2022), validation {m['n_val']} (2023), "
-        f"test {m['n_test']} (2024, scored once).",
+        f"test {m['n_test']} (2024).",
+        "",
+        "2024 was held out from training and tuning, and the final models are scored on it once. Earlier versions "
+        "of the models were checked against it during development (see Limitations).",
         "",
         "## Purpose",
         "Advisory decision support for US theatrical release width. For a film weeks or days from release it "
@@ -125,8 +128,14 @@ def write_model_card(paths: Paths, save: bool = True) -> str:
                 lines += [f"## {title}", f"| {first_col} | Films | Causal forest ATE | AIPW ATE (overlap) |", "|---|---|---|---|"]
                 lines += [f"| {r['definition']} | {r['n']} | {r['forest_ate_pct']:+.0f}% | {r['aipw_ate_pct']:+.0f}% |" for r in chk]
                 lines.append("")
+    rebuilt = pd.Timestamp((rep / "exclusions.json").stat().st_mtime, unit="s", tz="UTC")
+    trained = pd.Timestamp(m["trained_at"])
+    stale = ([f"The data tables were rebuilt on {rebuilt:%Y-%m-%d}, after these models were trained on "
+              f"{trained:%Y-%m-%d}. Coverage below is for the rebuilt tables: a source switched on since then "
+              "reaches the forecast only after a retrain.", ""] if rebuilt > trained else [])
     lines += [
         "## Data",
+        *stale,
         f"US theatrical releases {min(config.STUDY_YEARS)}-{max(config.STUDY_YEARS)} (earlier films used only as "
         "history for star power and franchise features). Source coverage: "
         + ", ".join(f"{k} {100 * v['study_films']:.0f}%{'' if v['used'] else ' (not used yet)'}" if v else f"{k} not collected"
@@ -144,8 +153,15 @@ def write_model_card(paths: Paths, save: bool = True) -> str:
         "unconfoundedness, which cannot be verified (see the Rosenbaum bounds and placebo tests).",
         "- Tier labels come from what programmers actually did, so the recommender inherits past practice, "
         "including any past under-allocation of smaller distributors; the fairness table monitors this.",
-        "- YouTube counts are as of collection, not release day. Reddit was not collected. TikTok is not covered "
-        "(no reliable open access).",
+        "- 2024 was checked against earlier versions of the models during development, so choices made along the "
+        "way may have been nudged by it, and the 2024 results may be a little better than a truly fresh test would "
+        "show.",
+        "- YouTube view, like and comment counts are totals at collection time (November 2026), not the counts on "
+        "release day.",
+        "- Reddit was not collected: Reddit's API now needs approval for new apps, and approval was not granted in "
+        "time. TikTok is not covered (no reliable open access).",
+        "- Google Trends searches for titles that are common words (for example 'Together') also pick up "
+        "unrelated searches.",
         "- Google Trends in weeks 8 to 5 is scaled against the same weeks of an anchor term, but Trends rounds to "
         "whole numbers relative to a later peak, so some big films read as zero this early.",
         "- Best-weekend comparisons are associations in past releases, not causal effects: studios keep the "
