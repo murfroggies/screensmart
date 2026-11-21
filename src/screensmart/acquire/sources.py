@@ -195,6 +195,7 @@ def tmdb_details(tmdb_id: int, score: float, http: Http, auth: dict) -> dict:
             certs = [x.get("certification") for x in c.get("release_dates", []) if x.get("certification")]
             cert = certs[0] if certs else ""
     crew = d.get("credits", {}).get("crew", [])
+    us_date, _ = us_theatrical_date(d.get("release_dates", {}).get("results", []))
     return {
         "tmdb_id": d.get("id"),
         "match_score": score,
@@ -208,7 +209,25 @@ def tmdb_details(tmdb_id: int, score: float, http: Http, auth: dict) -> dict:
         "collection": (d.get("belongs_to_collection") or {}).get("name", ""),
         "collection_id": (d.get("belongs_to_collection") or {}).get("id"),  # stays the same when TMDb renames it
         "poster_path": d.get("poster_path") or "",
+        "title": d.get("title") or "",
+        "release_date": d.get("release_date") or "",  # TMDb's primary date, often not the US one
+        "us_release_date": f"{us_date:%Y-%m-%d}" if us_date is not None else "",
+        "companies": "|".join(c.get("name", "") for c in d.get("production_companies", []) if c.get("name")),
     }
+
+
+THEATRICAL, THEATRICAL_LIMITED = 3, 2  # TMDb release_dates types
+
+
+def us_theatrical_date(results: list) -> tuple[pd.Timestamp | None, str]:
+    """The US cinema release date from TMDb's release_dates: the earliest wide theatrical date (type 3), else
+    the earliest limited one (type 2). Premieres, digital and TV dates are ignored. (None, "") if neither."""
+    for kind, how in ((THEATRICAL, "US theatrical"), (THEATRICAL_LIMITED, "US limited theatrical")):
+        dates = [pd.Timestamp(x["release_date"][:10]) for c in results or [] if c.get("iso_3166_1") == "US"
+                 for x in c.get("release_dates", []) if x.get("type") == kind and x.get("release_date")]
+        if dates:
+            return min(dates), how
+    return None, ""
 
 
 def manual_overrides(paths: Paths, source: str, column: str) -> dict:
@@ -347,24 +366,54 @@ NOT_A_TRAILER = re.compile(r"\b(reaction|review|explained|breakdown|fan made|fan
 
 
 def pick_trailer(title: str, items: list[dict]) -> dict | None:
-    """The first search result that is a trailer for this film: every word of the film's title
-    must appear in the video title, which also has to say 'trailer'. YouTube titles carry extra
-    words ('21 Bridges (2019 Movie) Official Trailer'), so whole-string similarity rejects good
-    matches, while 'every word present' still rejects unrelated videos."""
+    """The film's trailer among search results: every word of the film's title must appear in the video title,
+    which also has to say 'trailer'. YouTube titles carry extra words ('21 Bridges (2019 Movie) Official
+    Trailer'), so whole-string similarity rejects good matches, while 'every word present' still rejects
+    unrelated videos. Videos saying 'official trailer' win; among several, the earliest published (the film's
+    first official trailer), because YouTube's search order changes from one call to the next."""
     def clean(text: str) -> str:  # straight and curly apostrophes must compare equal
         return normalize_title(html.unescape(text).replace("\u2019", "").replace("'", ""))
 
     wanted = set(clean(title).split())
-    fallback = None
-    for item in items:
+    official, other = [], []
+    for i, item in enumerate(items):
         video = clean(item["title"])
         words = set(video.split())
         if not wanted or not wanted <= words or "trailer" not in words or NOT_A_TRAILER.search(video):
             continue
-        if "official trailer" in video:
-            return item
-        fallback = fallback or item
-    return fallback
+        (official if "official trailer" in video else other).append((i, item))
+
+    def earliest(group):  # undated videos keep their search order, after dated ones
+        return min(group, key=lambda p: (str(p[1].get("published") or "~"), p[0]))[1] if group else None
+    return earliest(official) or earliest(other)
+
+
+YOUTUBE_BASE = "https://www.googleapis.com/youtube/v3"
+
+
+class YouTubeQuotaError(RuntimeError):
+    """YouTube's daily API quota is used up (it resets at midnight Pacific time)."""
+
+
+def search_trailer(title: str, release_date, http: Http, key: str) -> dict | None:
+    """The film's official trailer by the collector's rule: a search for "<title> official trailer" among
+    videos published from 300 days before the buzz window to the day before release, top 5 results, then
+    pick_trailer. Each search costs 100 of the free 10,000 daily quota units."""
+    start, end = _window(release_date)
+    start = start - pd.Timedelta(days=300)  # trailers often drop months ahead
+    r = http.get(f"{YOUTUBE_BASE}/search", {
+        "key": key, "part": "snippet", "type": "video", "maxResults": 5,
+        "q": f"{title} official trailer",
+        "publishedAfter": f"{start:%Y-%m-%dT00:00:00Z}", "publishedBefore": f"{end:%Y-%m-%dT23:59:59Z}",
+    }, retries=1)
+    if not r.ok:  # usually the daily quota: raise so a collector run retries the film rather than caching "none"
+        reasons = {e.get("reason") for e in (r.json().get("error", {}).get("errors") or [])} if r.content else set()
+        if r.status_code == 403 and reasons & {"quotaExceeded", "dailyLimitExceeded"}:
+            raise YouTubeQuotaError("YouTube's daily limit is used up; it resets at midnight Pacific time")
+        raise RuntimeError(f"search HTTP {r.status_code}; quota resets at midnight Pacific time")
+    items = [{"title": i["snippet"]["title"], "id": i["id"]["videoId"], "published": i["snippet"]["publishedAt"],
+              "channel": i["snippet"].get("channelTitle", "")} for i in r.json().get("items", [])]
+    return pick_trailer(title, items)
 
 
 def collect_youtube(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
@@ -376,21 +425,10 @@ def collect_youtube(films: pd.DataFrame, paths: Paths, limit: int | None = None)
         log.warning("youtube: YOUTUBE_API_KEY not set, skipping")
         return None
     http = Http(min_interval=0.1)
-    base = "https://www.googleapis.com/youtube/v3"
+    base = YOUTUBE_BASE
 
     def fetch(row):
-        start, end = _window(row.release_date)
-        start = start - pd.Timedelta(days=300)  # trailers often drop months ahead
-        r = http.get(f"{base}/search", {
-            "key": key, "part": "snippet", "type": "video", "maxResults": 5,
-            "q": f"{row.title} official trailer",
-            "publishedAfter": f"{start:%Y-%m-%dT00:00:00Z}", "publishedBefore": f"{end:%Y-%m-%dT23:59:59Z}",
-        }, retries=1)
-        if not r.ok:  # usually the daily quota: raise so the film is retried, not cached as "no trailer"
-            raise RuntimeError(f"search HTTP {r.status_code}; quota resets at midnight Pacific time")
-        items = [{"title": i["snippet"]["title"], "id": i["id"]["videoId"], "published": i["snippet"]["publishedAt"]}
-                 for i in r.json().get("items", [])]
-        best = pick_trailer(row.title, items)
+        best = search_trailer(row.title, row.release_date, http, key)
         if not best:
             return {}
         v = http.get(f"{base}/videos", {"key": key, "part": "statistics", "id": best["id"]})

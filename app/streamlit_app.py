@@ -32,9 +32,11 @@ from screensmart.config import Paths
 from screensmart.deploy import bundle_is_newer, unpack_bundle
 from screensmart.model_card import write_model_card
 from screensmart.features import distributor_key
-from screensmart.acquire.sources import trends_explore_url
+from screensmart.acquire.sources import tmdb_client, tmdb_details, trends_explore_url
+from screensmart.autofill import autofill_film, search_films, upcoming_films
 from screensmart.advice import group_drivers, sig_money, tier_check, tier_opening_ranges, weekend_gap_note
-from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube, stage_for, trends_from_csv
+from screensmart.predict import (Forecaster, fetch_tmdb, fetch_trends, fetch_wikipedia, fetch_youtube, find_trailer,
+                                 redact, stage_for, trends_from_csv)
 
 st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
 config.load_env()
@@ -158,6 +160,12 @@ h1,h2,h3,h4,h5,h6{letter-spacing:-.005em}
 .ss-story{font-size:.9rem;line-height:1.6;margin-top:12px;padding-top:10px;border-top:1px solid rgba(243,237,226,.12)}
 .ss-foot{margin-top:10px;font-size:.78rem;color:#C4C0B8}
 .ss-record{margin-top:8px;font-size:.84rem;color:#C4C0B8}
+.ss-auto{margin:4px 0 10px;padding:10px 14px;border-radius:10px;background:#17161D;border:1px solid rgba(243,237,226,.12);
+  font-size:.84rem;line-height:1.45}
+.ss-auto-h{font-weight:700;font-size:.88rem;margin-bottom:2px}
+.ss-auto-check{margin-top:8px;color:#F5C451}
+.ss-auto ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.ss-auto p{margin:6px 0 0;color:#C4C0B8;font-size:.78rem}
 .ss-warn{margin:0 0 12px;padding:10px 12px;border-radius:8px;font-size:.88rem;line-height:1.45;
   background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.55)}
 .ss-missing{margin-top:12px;padding:12px 16px;border-radius:12px;background:#17161D;border:1px solid rgba(245,158,11,.45)}
@@ -439,6 +447,7 @@ def load_example(film_id: str):
 
 def on_pick():
     s = st.session_state
+    s.pop("autofill_report", None)
     if s["pick"] != NEW:
         load_example(s["pick"])
         return
@@ -468,6 +477,149 @@ def init_form():
         ids = test_films()["film_id"].tolist()
         s["pick"] = "dune-part-two-2024" if "dune-part-two-2024" in ids else ids[0]
         load_example(s["pick"])
+
+
+# ----------------------------------------------------------------------------- find a film (autofill)
+# Every lookup is cached for a day to stay inside the free API limits. Failures are not cached, so a used-up
+# YouTube quota or a Google Trends block is tried again next time.
+DAY = "1d"
+
+
+def _tmdb():
+    key = os.environ.get("TMDB_API_KEY")
+    return tmdb_client(key) if key else None
+
+
+@st.cache_data(ttl=DAY, show_spinner=False, max_entries=500)
+def tmdb_search(query: str, today: dt.date) -> list[dict]:
+    http, auth = _tmdb()
+    return search_films(query, http, auth, today)
+
+
+@st.cache_data(ttl=DAY, show_spinner=False)
+def tmdb_upcoming(today: dt.date) -> list[dict]:
+    http, auth = _tmdb()
+    return upcoming_films(http, auth, today)
+
+
+@st.cache_data(ttl=DAY, show_spinner=False, max_entries=500)
+def tmdb_film(tmdb_id: int) -> dict:
+    http, auth = _tmdb()
+    return tmdb_details(tmdb_id, 100.0, http, auth)
+
+
+@st.cache_data(ttl=DAY, show_spinner=False, max_entries=500)
+def wiki_lookup(title: str, release_date: dt.date, today: dt.date):
+    return fetch_wikipedia(title, release_date, today=today)
+
+
+@st.cache_data(ttl=DAY, show_spinner=False, max_entries=500)
+def trailer_lookup(title: str, release_date: dt.date):
+    return find_trailer(title, release_date)
+
+
+@st.cache_data(ttl=DAY, show_spinner=False, max_entries=500)
+def trends_lookup(title: str, release_date: dt.date, today: dt.date):
+    return fetch_trends(title, release_date, today=today)
+
+
+def run_autofill(tmdb_id: int):
+    today = dt.date.today()
+    return autofill_film(
+        tmdb_film(int(tmdb_id)), known_distributors=fc.known_distributors(), franchise_choice=fc.franchise_choice,
+        history=fc.history, stages=fc.stages(), today=today, stage_for=stage_for,
+        wikipedia=lambda t, d: wiki_lookup(t, d.date(), today),
+        trailer=lambda t, d: trailer_lookup(t, d.date()),
+        trends=lambda t, d: trends_lookup(t, d.date(), today))
+
+
+def request_autofill(tmdb_id):
+    if tmdb_id is not None:
+        st.session_state["autofill_req"] = int(tmdb_id)
+
+
+def apply_autofill():
+    """Put a finished autofill into the form. Runs before any form widget is drawn."""
+    s = st.session_state
+    a = s.pop("autofill_pending", None)
+    if a is None:
+        return
+    for k, v in FIELDS.items():  # start clean, so nothing from the previous film is left behind
+        s[f"f_{k}"] = v
+    for k, v in a.fields.items():
+        s[f"f_{k}"] = v
+    s["yt_url"] = a.extra.get("yt_url", "")
+    s["pick"] = NEW
+    for k in NOTES + ("example_actual",):
+        s.pop(k, None)
+    s["autofill_report"] = {"title": a.fields.get("title", ""), "filled": a.filled, "check": a.check}
+
+
+def when_label(f: dict) -> str:
+    d = pd.to_datetime(f.get("release_date") or None, errors="coerce")
+    if pd.isna(d):
+        return "date not set"
+    return f"opens {d:%a %d %b %Y}" if d.date() >= dt.date.today() else f"released {d:%d %b %Y}"
+
+
+@st.fragment
+def film_finder():
+    """Type to search TMDb, or pick an upcoming US release; either fills the whole form."""
+    s = st.session_state
+    if not os.environ.get("TMDB_API_KEY"):
+        st.caption("Find a film needs a TMDb API key in this app's secrets. Fill in the boxes below by hand.")
+        return
+    today = dt.date.today()
+    q = st.text_input("Find a film", key="find_q", type="search", live="400ms",
+                      placeholder="Start typing a title, e.g. Sunrise on the Reaping",
+                      help="Searches TMDb as you type. Upcoming US releases are listed first. Picking a film fills "
+                           "in the details, the buzz and the franchise, then shows the forecast.")
+    if q and len(q.strip()) >= 2:
+        try:
+            hits = tmdb_search(q.strip(), today)
+        except Exception as err:
+            hits = []
+            st.caption(f"TMDb search failed: {redact(err)[:120]}")
+        if q.strip() and not hits:
+            st.caption("No films found on TMDb.")
+        for h in hits[:6]:
+            a, b, c = st.columns([0.45, 3.2, 0.9], vertical_alignment="center", gap="small")
+            url = poster_url(h["poster_path"], "w92")
+            a.html(f'<img src="{url}" alt="" style="width:30px;border-radius:3px;display:block">' if url else "")
+            b.markdown(f"**{h['title']}**" + (f" ({h['year']})" if h["year"] else "") + f"  \n:gray[{when_label(h)}]")
+            c.button("Use", key=f"use_{h['tmdb_id']}", on_click=request_autofill, args=(h["tmdb_id"],),
+                     width="stretch", help=f"Fill in {h['title']}")
+    try:
+        up = tmdb_upcoming(today)
+    except Exception as err:
+        up = []
+        st.caption(f"TMDb's upcoming list failed: {redact(err)[:120]}")
+    if up:
+        names = {f["tmdb_id"]: f"{f['title']} · {when_label(f)}" for f in up}
+        st.selectbox(f"Or pick an upcoming US release (next 8 weeks, {len(up)} films)", list(names), index=None,
+                     key="upcoming_pick", format_func=names.get, placeholder="Choose a film",
+                     on_change=lambda: request_autofill(s.get("upcoming_pick")))
+    req = s.pop("autofill_req", None)
+    if req:
+        with st.spinner("Filling in the film from TMDb, our data, Wikipedia, YouTube and Google Trends..."):
+            try:
+                s["autofill_pending"] = run_autofill(req)
+            except Exception as err:
+                st.error(f"Couldn't fill in that film: {redact(err)[:160]}", icon=":material/error:")
+                return
+        st.rerun(scope="app")
+
+
+def autofill_report():
+    r = st.session_state.get("autofill_report")
+    if not r or r["title"] != st.session_state.get("f_title"):
+        return
+    filled = "".join(f"<li>{esc(x)}</li>" for x in r["filled"])
+    check = "".join(f"<li>{esc(x)}</li>" for x in r["check"])
+    st.html(f"""<section class="ss-auto" aria-label="What was filled in">
+      <div class="ss-auto-h">Filled in automatically</div><ul>{filled}</ul>
+      {f'<div class="ss-auto-h ss-auto-check">Please check</div><ul>{check}</ul>' if check else ''}
+      <p>Every box below stays editable.</p></section>""")
 
 
 def apply_tmdb(t: dict):
@@ -605,6 +757,8 @@ def film_form():
     tmdb_key, yt_key = bool(os.environ.get("TMDB_API_KEY")), bool(os.environ.get("YOUTUBE_API_KEY"))
     with st.container(border=True):
         st.markdown("#### 1 · The film")
+        film_finder()
+        autofill_report()
         if s.get("f_stage") not in fc.stages():
             auto = stage_for(s["f_release_date"])
             s["f_stage"] = auto if auto in fc.stages() else "final"
@@ -1208,6 +1362,7 @@ def results(film, overrides, ex):
 
 def page_forecast():
     init_form()
+    apply_autofill()
     test = test_films().set_index("film_id")
     rail, pick = st.columns([2.35, 1], gap="large", vertical_alignment="center")
     with rail:

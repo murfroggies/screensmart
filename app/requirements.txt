@@ -1,5 +1,6 @@
 # What the hosted dashboard needs. Streamlit Community Cloud reads this file before the one at the
-# repo root, so the cloud skips the training-only libraries (SHAP, EconML, Reddit, Trends, pytest).
+# repo root, so the cloud skips the training-only libraries (SHAP, EconML, Reddit, pytest). pytrends is
+# here for "Find a film", which tries Google Trends live (Google often blocks cloud servers).
 # xgboost-cpu is the same `xgboost` module without the ~200 MB of GPU libraries.
 # Keep the versions in step with ../requirements.txt so the pickled models load. matplotlib is left out:
 # only the training code draws with it.
@@ -18,3 +19,4 @@ rapidfuzz==3.14.6
 holidays==0.106
 plotly==7.1.0
 streamlit==1.66.0
+pytrends==4.9.2

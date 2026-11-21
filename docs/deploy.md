@@ -72,8 +72,13 @@ The app is built from the `main` branch of `murfroggies/screensmart`.
 You can change the secrets later in the app's settings, under **Secrets**.
 ([Secrets management](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management))
 
-Without the keys the app still works: "Fill from TMDb" and "Fetch counts" for trailers are switched off, and
-everything else runs.
+Without the keys the app still works: "Find a film", "Fill from TMDb" and "Fetch counts" for trailers are switched
+off, and everything else runs.
+
+"Find a film" uses the TMDb key to search and the YouTube key to find the official trailer. It also tries Google
+Trends live; Google often blocks requests from Community Cloud's servers, and the page then says so and offers the
+"Open Google Trends" link and the CSV upload instead. Lookups are cached for a day. YouTube's free quota allows
+about 95 trailer searches a day; when it runs out, the page says so and the trailer link can be pasted later.
 
 ### 5. Wait for the first start
 

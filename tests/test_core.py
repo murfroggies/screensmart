@@ -966,3 +966,153 @@ def test_a_renamed_tmdb_collection_still_links_to_its_earlier_films():
     choose = lambda *a: Forecaster.franchise_choice(fc, *a)
     assert choose("The Hunger Games Prequel Collection", 1701563, 1300968) == old
     assert choose("", None, 1300968) == "(none)" and choose("Some New Series", 999, 1) == NEW_FRANCHISE
+
+
+# ----------------------------------------------------------------------------- find a film (autofill)
+def test_us_theatrical_date_prefers_the_us_cinema_release():
+    from screensmart.acquire.sources import us_theatrical_date
+    rd = lambda t, d: {"type": t, "release_date": f"{d}T00:00:00.000Z"}
+    results = [{"iso_3166_1": "GB", "release_dates": [rd(3, "2026-11-19")]},
+               {"iso_3166_1": "US", "release_dates": [rd(1, "2026-11-16"), rd(3, "2026-11-27"), rd(3, "2026-11-20"),
+                                                     rd(4, "2027-01-05")]}]
+    assert us_theatrical_date(results) == (pd.Timestamp("2026-11-20"), "US theatrical")  # not the premiere or GB
+    limited = [{"iso_3166_1": "US", "release_dates": [rd(2, "2026-12-04"), rd(1, "2026-11-01")]}]
+    assert us_theatrical_date(limited) == (pd.Timestamp("2026-12-04"), "US limited theatrical")
+    assert us_theatrical_date([{"iso_3166_1": "US", "release_dates": [rd(4, "2027-01-05")]}]) == (None, "")
+    assert us_theatrical_date([]) == (None, "")
+
+
+def test_distributor_guess_from_production_companies():
+    from screensmart.autofill import guess_distributor
+    known = ["Universal Pictures", "Lionsgate", "Lions Gate Films", "A24", "Sony Pictures Releasing", "Neon"]
+    assert guess_distributor(["Lionsgate", "Color Force"], known) == ("Lionsgate", "Lionsgate")
+    assert guess_distributor(["Color Force", "Columbia Pictures"], known) == ("Sony Pictures Releasing", "Columbia Pictures")
+    assert guess_distributor(["Pixar"], known) == ("Walt Disney Studios Motion Pictures", "Pixar")
+    assert guess_distributor(["A24"], known) == ("A24", "A24")  # a company that is also a known distributor
+    assert guess_distributor(["Tiny Producer LLC", ""], known) == (None, None)
+    assert guess_distributor([], known) == (None, None)
+
+
+def test_previous_opening_uses_the_models_rule_and_results_put_upcoming_first():
+    from screensmart.autofill import order_results, previous_opening
+    hist = pd.DataFrame({"title": ["One", "Two", "Three", "Other"], "collection": ["C", "C", "C", "D"],
+                         "release_date": pd.to_datetime(["2012-03-23", "2023-11-17", "2027-05-01", "2024-01-01"]),
+                         "opening_gross": [150e6, 44.7e6, 99e6, 1e6]})
+    p = previous_opening(hist, "C", "2026-11-20")
+    assert p["title"] == "Two" and p["opening"] == 44.7e6  # the most recent earlier entry, never a later one
+    assert previous_opening(hist, "C", "2010-01-01") is None and previous_opening(hist, "", "2026-11-20") is None
+    hits = [{"id": 1, "release_date": "2020-01-01", "popularity": 50}, {"id": 2, "release_date": "2026-12-25", "popularity": 1},
+            {"id": 3, "release_date": "2026-11-27", "popularity": 2}, {"id": 4, "release_date": "", "popularity": 90}]
+    assert [h["id"] for h in order_results(hits, "2026-11-21")] == [3, 2, 4, 1]
+
+
+def _autofill(details=None, wikipedia=None, trailer=None, trends=None, collections=None):
+    from screensmart.autofill import autofill_film
+    from screensmart.predict import NEW_FRANCHISE, match_collection
+    known_coll = ["The Hunger Games – New Trilogy Collection"]
+    parts = pd.DataFrame({"collection": known_coll * 2, "collection_id": [1701563, 1701563],
+                          "part_tmdb_id": [695721, 1300968]})
+
+    def choice(name, cid, tid):
+        return "(none)" if not (name or cid) else match_collection(name, cid, tid, known_coll, parts) or NEW_FRANCHISE
+    hist = pd.DataFrame({"title": ["The Ballad of Songbirds & Snakes"], "collection": known_coll,
+                         "release_date": pd.to_datetime(["2023-11-17"]), "opening_gross": [44658399.0]})
+    d = {"tmdb_id": 1300968, "title": "Sunrise", "release_date": "2026-11-18", "us_release_date": "2026-11-20",
+         "genres": "Science Fiction|Action|Adventure", "certification": "PG-13", "runtime": 158, "budget": 185e6,
+         "original_language": "en", "cast": "A|B|C", "director": "Francis Lawrence", "poster_path": "/p.jpg",
+         "collection": "The Hunger Games Prequel Collection", "collection_id": 1701563,
+         "companies": "Lionsgate|Color Force", **(details or {})}
+    ok_wiki = {"article": "Sunrise", "early": {"early_wiki_views_28d": 1.0, "early_wiki_views_7d": 2.0, "early_wiki_growth": 0.1},
+               "final": {"wiki_views_28d": 3.0, "wiki_views_7d": 4.0, "wiki_growth": 0.2}}
+    ok_yt = {"url": "https://www.youtube.com/watch?v=x", "title": "Sunrise Official Trailer", "channel": "Lionsgate",
+             "yt_views": 10.0, "yt_likes": 1.0, "yt_comments": 1.0, "yt_days_before": 220.0}
+    ok_tr = {"final": {"trends_peak": 30.0, "trends_mean": 9.0, "trends_slope": 7.0},
+             "early": {"early_trends_peak": 4.0, "early_trends_mean": 3.0, "early_trends_slope": 0.5}}
+    return autofill_film(d, known_distributors=["Lionsgate", "Universal Pictures"], franchise_choice=choice,
+                         history=hist, stages=["facts", "early", "final"], today=pd.Timestamp("2026-11-21"),
+                         stage_for=lambda rd: "final", wikipedia=wikipedia or (lambda t, rd: ok_wiki),
+                         trailer=trailer or (lambda t, rd: ok_yt), trends=trends or (lambda t, rd: ok_tr))
+
+
+def test_autofill_fills_every_box_from_one_pick():
+    a = _autofill()
+    f = a.fields
+    assert f["release_date"] == pd.Timestamp("2026-11-20").date()  # the US cinema date, not TMDb's main date
+    assert f["distributor"] == "Lionsgate" and f["collection"] == "The Hunger Games – New Trilogy Collection"
+    assert f["prev_open_m"] == pytest.approx(44.658399) and f["budget_m"] == 185 and f["cast"] == "A, B, C"
+    assert f["wiki_views_7d"] == 4.0 and f["early_wiki_views_28d"] == 1.0 and f["yt_views"] == 10.0
+    assert f["trends_peak"] == 30.0 and f["early_trends_slope"] == 0.5 and f["stage"] == "final"
+    assert a.extra["yt_url"].endswith("v=x")
+    assert any(x.startswith("Distributor: Lionsgate is a guess") for x in a.check)  # always flagged as a guess
+    assert any(x.startswith("Same weekend: counted as a typical weekend") for x in a.check)
+    assert len(a.check) == 2  # nothing else to check
+
+
+def test_autofill_fallbacks_become_please_check_lines():
+    from screensmart.acquire.sources import YouTubeQuotaError
+    from screensmart.predict import TrendsUnavailable
+
+    def quota(t, rd):
+        raise YouTubeQuotaError("quota")
+
+    def blocked(t, rd):
+        raise TrendsUnavailable("Google blocked the request from this server")
+    a = _autofill(details={"us_release_date": "", "companies": "Tiny Producer", "budget": None, "tmdb_id": 999,
+                           "collection": "Some New Series", "collection_id": 42},
+                  wikipedia=lambda t, rd: None, trailer=quota, trends=blocked)
+    f, check = a.fields, " | ".join(a.check)
+    assert f["release_date"] == pd.Timestamp("2026-11-18").date() and "has no US cinema date" in check
+    assert "distributor" not in f and "Distributor: couldn't tell" in check and "Tiny Producer" in check
+    assert f["budget_m"] is None and "Budget: not on TMDb" in check
+    assert f["collection"] == "(new franchise not in data)" and "isn't in our data" in check
+    assert "Wikipedia: no matching article found" in check
+    assert "YouTube's daily limit is used up; it resets at midnight Pacific time" in check
+    assert "Google Trends: Google blocked the request from this server. Use Open Google Trends" in check
+    assert not any(k.startswith(("wiki_", "yt_", "trends_")) for k in f)
+    assert any(x.startswith("YouTube: no API key") for x in _autofill(trailer=lambda t, rd: None).check)
+
+
+def test_trailer_search_reports_the_quota_and_trends_blocks_are_clear(monkeypatch):
+    from screensmart.acquire.sources import YouTubeQuotaError, search_trailer
+    from screensmart.predict import TrendsUnavailable, fetch_trends, redact, trends_from_daily
+
+    class QuotaHttp:
+        def get(self, url, params=None, retries=6):
+            return SimpleNamespace(ok=False, status_code=403, content=b"x",
+                                   json=lambda: {"error": {"errors": [{"reason": "quotaExceeded"}]}})
+    with pytest.raises(YouTubeQuotaError):
+        search_trailer("Sunrise", "2026-11-20", QuotaHttp(), "k")
+
+    class Blocked:
+        def build_payload(self, *a, **k):
+            raise RuntimeError("The request failed: Google returned a response with code 429")
+    with pytest.raises(TrendsUnavailable, match="blocked"):
+        fetch_trends("Sunrise", "2026-11-20", today="2026-11-21", client=Blocked())
+    with pytest.raises(TrendsUnavailable, match="start on"):
+        fetch_trends("Sunrise", "2027-06-01", today="2026-11-21", client=Blocked())  # window not started yet
+
+    days = pd.date_range("2026-09-25", "2026-11-19")
+    daily = pd.DataFrame({"Sunrise movie": np.arange(len(days)) % 50, "movie tickets": 40}, index=days)
+
+    class Works:
+        def build_payload(self, kw, timeframe, geo):
+            assert kw == ["Sunrise movie", "movie tickets"] and timeframe == "2026-09-25 2026-11-19" and geo == "US"
+
+        def interest_over_time(self):
+            return daily.assign(isPartial=False)
+    got = fetch_trends("Sunrise", "2026-11-20", today="2026-11-21", client=Works())
+    assert got == trends_from_daily(daily, "Sunrise movie", "movie tickets", "2026-11-20")
+    monkeypatch.setenv("YOUTUBE_API_KEY", "secret123")
+    assert redact("GET https://x/search?key=secret123&q=a") == "GET https://x/search?key=<key>&q=a"
+
+
+def test_pick_trailer_gives_the_same_answer_whatever_youtubes_order():
+    from screensmart.acquire.sources import pick_trailer
+    one = {"title": "The Hunger Games: Sunrise on the Reaping (2026) Official Trailer – Joseph Zada", "id": "fS35YSjopjE",
+           "published": "2026-04-13T13:00:02Z"}
+    two = {"title": "The Hunger Games: Sunrise on the Reaping (2026) Official Trailer 2 - Joseph Zada", "id": "lYXtL5TreOE",
+           "published": "2026-09-16T13:00:01Z"}
+    fan = {"title": "The Hunger Games: Sunrise on the Reaping (2026) Official Fan Edit Trailer", "id": "x",
+           "published": "2026-01-01T00:00:00Z"}
+    title = "The Hunger Games: Sunrise on the Reaping"
+    assert pick_trailer(title, [two, one, fan])["id"] == pick_trailer(title, [one, two, fan])["id"] == "fS35YSjopjE"

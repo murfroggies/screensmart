@@ -11,7 +11,8 @@ import pandas as pd
 
 from . import config
 from .acquire.common import Http, best_title_match
-from .acquire.sources import article_views, parse_trends_csv, tmdb_client, tmdb_lookup, weekly_interest
+from .acquire.sources import (TRENDS_ANCHOR, _window, article_views, parse_trends_csv, search_trailer, tmdb_client,
+                              tmdb_lookup, trends_keyword, weekly_interest)
 from .config import Paths
 from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_trends, early_wiki
 from .explain import contributions, film_label
@@ -251,6 +252,40 @@ def trends_from_csv(text: str, release_date) -> dict:
     weeks before release (acquire.sources.weekly_interest), then preprocess.summarise_trends for the final
     model and early.early_trends for weeks 8 to 5. A window that isn't over yet gives None for that model."""
     daily, film_col, anchor_col = parse_trends_csv(text)
+    return trends_from_daily(daily, film_col, anchor_col, release_date)
+
+
+class TrendsUnavailable(RuntimeError):
+    """Google Trends couldn't be read live (blocked, or pytrends missing)."""
+
+
+def fetch_trends(title: str, release_date, today=None, client=None) -> dict:
+    """Google Trends read live with the collector's query: "<title> movie" against "movie tickets", United
+    States, 56 days to 1 day before release (ending today if that is earlier). One attempt, no waiting: Google
+    often blocks requests from cloud servers, and then the link-and-upload option is the way."""
+    today = pd.Timestamp(today or pd.Timestamp.today()).normalize()
+    start, end = _window(release_date)
+    end = min(end, today - pd.Timedelta(days=1))
+    if end < start:
+        raise TrendsUnavailable(f"the 8 weeks before release start on {start:%d %b %Y}")
+    kw = trends_keyword(title)
+    try:
+        if client is None:
+            from pytrends.request import TrendReq
+            client = TrendReq(hl="en-US", tz=300)  # as the collector
+        client.build_payload([kw, TRENDS_ANCHOR], timeframe=f"{start:%Y-%m-%d} {end:%Y-%m-%d}", geo="US")
+        daily = client.interest_over_time()
+    except ImportError as err:
+        raise TrendsUnavailable("Google Trends isn't installed on this copy") from err
+    except Exception as err:  # TooManyRequestsError and friends: Google refused this server
+        raise TrendsUnavailable("Google blocked the request from this server") from err
+    if daily is None or daily.empty:
+        raise TrendsUnavailable("Google Trends returned no data for this title")
+    return trends_from_daily(daily[[kw, TRENDS_ANCHOR]], kw, TRENDS_ANCHOR, release_date)
+
+
+def trends_from_daily(daily: pd.DataFrame, film_col: str, anchor_col: str, release_date) -> dict:
+    """Daily Trends values -> the model inputs, as in training (see trends_from_csv)."""
     weeks = {w: v for w, v in weekly_interest(daily, film_col, anchor_col, release_date).items() if -8 <= w <= -1}
     if not weeks:
         raise ValueError("None of the file's dates fall in the 8 weeks before this film's release date.")
@@ -304,6 +339,29 @@ def fetch_tmdb(title: str, release_date) -> dict | None:
         return None
     http, auth = tmdb_client(key)
     return tmdb_lookup(title, pd.Timestamp(release_date).year, http, auth)
+
+
+def redact(text) -> str:
+    """A message with any API key value taken out, safe to show or log."""
+    s = str(text)
+    for k in ("TMDB_API_KEY", "YOUTUBE_API_KEY", "OMDB_API_KEY"):
+        v = os.environ.get(k)
+        if v:
+            s = s.replace(v, "<key>")
+    return s
+
+
+def find_trailer(title: str, release_date) -> dict | None:
+    """The official trailer by the collector's rule, with its counts. None without a key or a trailer.
+    Raises acquire.sources.YouTubeQuotaError when the daily quota is used up."""
+    key = os.environ.get("YOUTUBE_API_KEY")
+    if not key:
+        return None
+    best = search_trailer(title, release_date, Http(min_interval=0.1), key)
+    if not best:
+        return {}
+    url = f"https://www.youtube.com/watch?v={best['id']}"
+    return {"url": url, "title": best["title"], "channel": best.get("channel", ""), **(fetch_youtube(url, release_date) or {})}
 
 
 def fetch_youtube(url_or_id: str, release_date=None) -> dict | None:
