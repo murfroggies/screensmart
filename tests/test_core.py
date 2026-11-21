@@ -904,3 +904,34 @@ def test_trends_csv_without_the_anchor_is_rejected():
     from screensmart.acquire.sources import parse_trends_csv
     with pytest.raises(ValueError, match="movie tickets"):
         parse_trends_csv("Category: All categories\n\nDay,Dune movie: (United States)\n2026-01-01,5\n2026-01-02,7\n")
+
+
+# ----------------------------------------------------------------------------- hosted bundle and best weekend
+def _stage_results(best1="lightgbm", best2="logistic"):
+    from screensmart.stage1 import Stage1Result
+    from screensmart.stage2 import Stage2Result
+    s1 = Stage1Result("all", None, {"ridge": "r", "random_forest": "rf", "lightgbm": "lgb", "mlp": "nn"}, {}, best1,
+                      pd.DataFrame(), {"val": {"x": 1}}, quantile_models={0.5: ("q5l", "q5h"), 0.8: ("q8l", "q8h")},
+                      cqr_qhat={0.5: 0.2, 0.8: 0.6})
+    s2 = Stage2Result({"logistic": "lr", "svm": "sv", "lightgbm": "lgb2"}, {}, best2, "calibrated", ["a"],
+                      pd.DataFrame(), {}, {}, pd.DataFrame(), pd.Series(dtype=float), np.zeros(1))
+    return {"stage1": s1, "stage2": s2, "feature_cols": ["a"], "summary": {"x": 1}}
+
+
+def test_hosted_bundle_keeps_only_what_the_dashboard_uses():
+    from screensmart.deploy import slim_main
+    b = slim_main(_stage_results())
+    s1, s2 = b["stage1"], b["stage2"]
+    assert s1.models == {"lightgbm": "lgb"} and s1.quantile_models == {0.8: ("q8l", "q8h")} and s1.cqr_qhat == {0.8: 0.6}
+    assert s2.models == {"logistic": "lr"} and s2.calibrated == "calibrated"  # the tier model and its calibration
+    assert b["summary"] == {"x": 1} and b["feature_cols"] == ["a"]
+    # A chosen model that can't explain its forecasts keeps LightGBM, which the dashboard falls back on.
+    assert set(slim_main(_stage_results(best1="mlp"))["stage1"].models) == {"mlp", "lightgbm"}
+
+
+def test_big_best_weekend_gaps_get_a_caution():
+    from screensmart.advice import weekend_gap_note
+    assert weekend_gap_note(15.0e6, 10.0e6) is None  # +50% exactly: no note
+    assert weekend_gap_note(15.1e6, 10.0e6) == ("Big gaps between dates mostly reflect which films usually open "
+                                                "then, not the date itself.")
+    assert weekend_gap_note(2.1e6, 0.43e6) is not None and weekend_gap_note(1.0, 0.0) is None

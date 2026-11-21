@@ -14,7 +14,7 @@ from .features import feature_set
 from .stage2 import CLASSES, confidence_label, stage2_matrix
 from .utils import log, read_json, write_json
 
-BUNDLE = "screensmart.joblib"
+BUNDLE = config.MODEL_BUNDLE
 
 
 def build(paths: Paths) -> None:

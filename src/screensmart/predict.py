@@ -16,7 +16,6 @@ from .config import Paths
 from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_trends, early_wiki
 from .explain import contributions, film_label
 from .features import SIGNAL_FEATURES, build_features, count_earlier_parts, nearest_holiday
-from .pipeline import load_bundle
 from .preprocess import summarise_trends, summarise_wikipedia
 from .stage2 import CLASSES, confidence_label, stage2_matrix
 from .utils import distributor_tier
@@ -60,7 +59,7 @@ COMPETITION = ["n_openings_same_weekend", "n_major_openings_same_weekend", "n_sa
 class Forecaster:
     def __init__(self, paths: Paths):
         self.paths = paths
-        b = load_bundle(paths)
+        b = joblib.load(paths.models / config.MODEL_BUNDLE)  # not pipeline.load_bundle: lighter imports
         self.s1, self.s2, self.cols, self.summary = b["stage1"], b["stage2"], b["feature_cols"], b["summary"]
         self.history = pd.read_parquet(paths.processed / "films.parquet")
         self.table = pd.read_parquet(paths.processed / "model_table.parquet")

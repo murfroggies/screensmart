@@ -41,6 +41,17 @@ def sig_money(x: float) -> str:
     return f"${r:.0f}"
 
 
+WEEKEND_GAP = 0.5  # a best date more than 50% above the chosen one gets a caution
+
+
+def weekend_gap_note(best: float, chosen: float) -> str | None:
+    """A caution under the best-weekend suggestion when the gap is big: release dates are chosen for films, so
+    a big gap mostly reflects which films usually open then."""
+    if chosen > 0 and best / chosen - 1 > WEEKEND_GAP:
+        return "Big gaps between dates mostly reflect which films usually open then, not the date itself."
+    return None
+
+
 def tier_check(point: float, tier: str, ranges: dict) -> str | None:
     """None when the central estimate sits in the tier's usual range, else a plain warning."""
     if tier not in ranges:

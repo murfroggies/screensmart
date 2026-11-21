@@ -36,7 +36,6 @@ from .dataset import load_split
 from .evaluate import classification_metrics, interval_metrics, regression_metrics
 from .features import FACT_FEATURES, SIGNAL_FEATURES
 from .models import classifier, quantile_lgbm
-from .pipeline import load_bundle
 from .stage1 import conformal_qhat, oof_predictions, prepare, tune_and_fit
 from .stage2 import CLASSES, _fit, _smotenc, choose_calibration, stage2_matrix
 from .utils import log
@@ -150,6 +149,8 @@ def _score(name, y, point, lo, hi, tier_true, proba) -> dict:
 
 
 def run(paths: Paths, n_trials: int = config.OPTUNA_TRIALS) -> pd.DataFrame:
+    from .pipeline import load_bundle  # training only: keeps the dashboard's imports light
+
     split = load_split(paths)
     b = load_bundle(paths)
     s1, s2 = b["stage1"], b["stage2"]

@@ -33,7 +33,7 @@ from screensmart.deploy import bundle_is_newer, unpack_bundle
 from screensmart.model_card import write_model_card
 from screensmart.features import distributor_key
 from screensmart.acquire.sources import trends_explore_url
-from screensmart.advice import group_drivers, sig_money, tier_check, tier_opening_ranges
+from screensmart.advice import group_drivers, sig_money, tier_check, tier_opening_ranges, weekend_gap_note
 from screensmart.predict import Forecaster, fetch_tmdb, fetch_wikipedia, fetch_youtube, stage_for, trends_from_csv
 
 st.set_page_config(page_title="ScreenSmart", page_icon="🎬", layout="wide", initial_sidebar_state="collapsed")
@@ -292,7 +292,20 @@ def available_datasets() -> list[str]:
 
 @st.cache_resource(show_spinner="Loading models...")
 def get_forecaster(ds: str) -> Forecaster:
+    """Loaded once per server and shared by every session."""
     return Forecaster(Paths(ds))
+
+
+# Forecasts are cached per film and settings, so a rerun that changes nothing else (a tab, a toggle, a new
+# session opening on the same film) reuses them. Each call returns its own copy, so callers may annotate it.
+@st.cache_data(show_spinner=False, max_entries=256)
+def forecast(ds: str, film: dict, overrides: dict, stage: str):
+    return get_forecaster(ds).predict(film, overrides, stage)
+
+
+@st.cache_data(show_spinner=False, max_entries=256)
+def weekend_sweep(ds: str, film: dict, overrides: dict, stage: str, weeks: int) -> pd.DataFrame:
+    return get_forecaster(ds).weekends(film, overrides, stage, weeks)
 
 
 @st.cache_resource(show_spinner="Unpacking trained models...")
@@ -310,7 +323,13 @@ except FileNotFoundError:
 st.html(CSS)
 datasets = available_datasets()
 stale = "real" in datasets and not (Paths("real").models / "early.joblib").exists()  # unpacked before stages existed
-if ("real" not in datasets or stale or bundle_is_newer()) and unpack_hosted_bundle():
+@st.cache_resource(show_spinner=False)
+def bundle_changed() -> bool:
+    """Checked once per server: a redeploy restarts it, so the committed bundle can't change while it runs."""
+    return bundle_is_newer()
+
+
+if ("real" not in datasets or stale or bundle_changed()) and unpack_hosted_bundle():
     datasets = available_datasets()
 if not datasets:
     st.error("No trained models yet. Run `python -m screensmart demo-data` then `python -m screensmart all`.")
@@ -998,7 +1017,7 @@ def best_weekend(film, overrides, r, ex):
                 "read a gap between weekends as a guide, not a promise.")
     span = st.segmented_control("Weeks either side", [2, 4, 6, 8], default=4, required=True, key="wk_span",
                                 format_func=lambda w: f"±{w} weeks")
-    w = fc.weekends(film, overrides, r.stage, span)
+    w = weekend_sweep(ds, film, overrides, r.stage, span)
     now = w[w["shift_weeks"] == 0].iloc[0]
     best = w.loc[w["point"].idxmax()]
     label = [f"{d.day}<br>{d:%b}" for d in w["release_date"]]
@@ -1044,13 +1063,16 @@ def best_weekend(film, overrides, r, ex):
     gain = best["point"] / now["point"] - 1
     msg = (f"Opening **{best['release_date']:%a %d %b %Y}** instead: about **{money(best['point'])}** "
            f"({gain:+.0%}), {best['tier']} release.")
+    gap = weekend_gap_note(best["point"], now["point"])
     if ex:  # a replay: the real date is history, so only show the comparison
         st.info(msg, icon=":material/event_available:")
-        return
-    a, b = st.columns([2.2, 1], vertical_alignment="center")
-    a.markdown(msg)
-    b.button(f"Move to {best['release_date']:%d %b}", on_click=move_release, args=(best["release_date"].date(),),
-             icon=":material/event_available:", width="stretch")
+    else:
+        a, b = st.columns([2.2, 1], vertical_alignment="center")
+        a.markdown(msg)
+        b.button(f"Move to {best['release_date']:%d %b}", on_click=move_release, args=(best["release_date"].date(),),
+                 icon=":material/event_available:", width="stretch")
+    if gap:
+        st.caption(gap)
 
 
 def driver_chart(r, k: int = 8):
@@ -1134,7 +1156,7 @@ def results(film, overrides, ex):
         empty_state(missing)
         return
     try:
-        r = fc.predict(film, overrides, st.session_state.get("f_stage") or "final")
+        r = forecast(ds, film, overrides, st.session_state.get("f_stage") or "final")
     except Exception as err:
         st.error("ScreenSmart couldn't make a forecast from these details. Check the inputs, or start from a 2024 film.",
                  icon=":material/error:")

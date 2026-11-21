@@ -28,6 +28,7 @@ EVENT_DISTRIBUTORS = ("Fathom Events", "Trafalgar Releasing")
 
 # Forecast ranges (proposal 3.5.1).
 INTERVAL_COVERAGE = 0.80
+MODEL_BUNDLE = "screensmart.joblib"  # trained models under artifacts/<ds>/models/
 
 # Pandemic indicator window (proposal 1.4).
 PANDEMIC_START = "2020-03-13"
