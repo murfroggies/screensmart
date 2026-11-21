@@ -1,38 +1,38 @@
 # ScreenSmart data dictionary
 
-Generated from the `real` dataset (1,443 films, 2018-2024).
+Generated from the `real` dataset (1,446 films, 2018-2024).
 A column with one distinct value has no data behind it yet and cannot affect the models.
 
 ## Target
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_opening` | Box Office Mojo export | Log of Fri-Sun opening-weekend gross in dollars. Stage One target; winsorised at 0.5%/99.5% in training only. | 100.0% | 1,441 |
+| `log_opening` | Box Office Mojo export | Log of Fri-Sun opening-weekend gross in dollars. Stage One target; winsorised at 0.5%/99.5% in training only. | 100.0% | 1,444 |
 | `tier` | Box Office Mojo export | Stage Two target. Peak theaters: limited < 600, standard up to 2,499, wide 2,500+. | 100.0% | 3 |
 
 ## Causal outcome
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_total` | Box Office Mojo export | Log of total domestic gross. Used only in the causal analysis, for films with at least 120 days of data. | 100.0% | 1,443 |
+| `log_total` | Box Office Mojo export | Log of total domestic gross. Used only in the causal analysis, for films with at least 120 days of data. | 100.0% | 1,446 |
 
 ## Causal treatment check
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `opening_theaters` | Box Office Mojo export | Most theaters during the opening weekend. Never a model input. | 100.0% | 946 |
+| `opening_theaters` | Box Office Mojo export | Most theaters during the opening weekend. Never a model input. | 100.0% | 949 |
 
 ## Tier definition
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `peak_theaters` | Box Office Mojo export | Most theaters at any point in the run. Never a model input. | 100.0% | 1,077 |
+| `peak_theaters` | Box Office Mojo export | Most theaters at any point in the run. Never a model input. | 100.0% | 1,079 |
 
 ## Negative control
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 83.2% | 1,192 |
+| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 83.3% | 1,195 |
 
 ## Film attribute
 
@@ -41,8 +41,8 @@ A column with one distinct value has no data behind it yet and cannot affect the
 | `n_genres` | TMDb | Number of genres listed. | 100.0% | 8 |
 | `runtime` | TMDb | Runtime in minutes. | 97.2% | 113 |
 | `is_english` | TMDb | 1 if the original language is English (unknown counts as English). | 100.0% | 2 |
-| `log_budget` | TMDb | Log of production budget in dollars. Budgets of $1,000 or less are treated as missing. | 61.2% | 230 |
-| `star_power` | TMDb + Box Office Mojo export | Best shrunk prior-average log opening among lead cast and director, using only earlier films (shrinkage K=3). | 97.2% | 946 |
+| `log_budget` | TMDb | Log of production budget in dollars. Budgets of $1,000 or less are treated as missing. | 61.3% | 230 |
+| `star_power` | TMDb + Box Office Mojo export | Best shrunk prior-average log opening among lead cast and director, using only earlier films (shrinkage K=3). | 97.2% | 949 |
 | `star_known` | TMDb + Box Office Mojo export | How many of the lead cast and director have an earlier film in the data. | 100.0% | 6 |
 | `genre_action` | TMDb | 1 if the film lists the genre Action. | 100.0% | 2 |
 | `genre_adventure` | TMDb | 1 if the film lists the genre Adventure. | 100.0% | 2 |
@@ -102,18 +102,18 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `trends_peak` | Google Trends | Log of peak weekly US interest in the 8 weeks before release, as a ratio to a fixed anchor term ('movie tickets'). | 100.0% | 1,230 |
-| `trends_mean` | Google Trends | Log of mean weekly interest over the same 8 weeks, as the same ratio. | 100.0% | 1,237 |
-| `trends_slope` | Google Trends | Signed log of the slope of that ratio over the last 4 weeks before release. | 100.0% | 1,217 |
+| `trends_peak` | Google Trends | Log of peak weekly US interest in the 8 weeks before release, as a ratio to a fixed anchor term ('movie tickets'). | 100.0% | 1,233 |
+| `trends_mean` | Google Trends | Log of mean weekly interest over the same 8 weeks, as the same ratio. | 100.0% | 1,240 |
+| `trends_slope` | Google Trends | Signed log of the slope of that ratio over the last 4 weeks before release. | 100.0% | 1,220 |
 
 ## Public preference: trailer
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_yt_views` | YouTube | Log trailer views. Counts are as of collection, not release day (known limitation). | 97.7% | 1,410 |
-| `log_yt_likes` | YouTube | Log trailer likes, as of collection. | 96.7% | 1,325 |
+| `log_yt_views` | YouTube | Log trailer views. Counts are as of collection, not release day (known limitation). | 97.7% | 1,413 |
+| `log_yt_likes` | YouTube | Log trailer likes, as of collection. | 96.7% | 1,327 |
 | `log_yt_comments` | YouTube | Log trailer comments, as of collection. | 96.1% | 1,038 |
-| `yt_like_ratio` | YouTube | (likes + 1) / (views + 100). | 96.7% | 1,394 |
+| `yt_like_ratio` | YouTube | (likes + 1) / (views + 100). | 96.7% | 1,397 |
 | `yt_days_before` | YouTube | Days from trailer upload to release. | 97.7% | 228 |
 
 ## Public preference: social
@@ -128,16 +128,16 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_wiki_views_28d` | Wikipedia | Log page views in the 28 days before release. | 86.6% | 1,248 |
-| `log_wiki_views_7d` | Wikipedia | Log page views in the 7 days before release. | 86.6% | 1,240 |
-| `wiki_growth` | Wikipedia | Log ratio of mean daily views in the last week to the three weeks before it. | 85.4% | 1,233 |
+| `log_wiki_views_28d` | Wikipedia | Log page views in the 28 days before release. | 86.6% | 1,251 |
+| `log_wiki_views_7d` | Wikipedia | Log page views in the 7 days before release. | 86.6% | 1,243 |
+| `wiki_growth` | Wikipedia | Log ratio of mean daily views in the last week to the three weeks before it. | 85.5% | 1,236 |
 
 ## Early reception
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `rt_score` | OMDb | Rotten Tomatoes score. Off by default: often only known at release. | 82.3% | 96 |
-| `metacritic` | OMDb | Metacritic score. Off by default: often only known at release. | 76.7% | 82 |
+| `rt_score` | OMDb | Rotten Tomatoes score. Off by default: often only known at release. | 82.4% | 96 |
+| `metacritic` | OMDb | Metacritic score. Off by default: often only known at release. | 76.8% | 82 |
 
 ## Distributor
 

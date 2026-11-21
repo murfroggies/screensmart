@@ -32,7 +32,7 @@ A film can break several rules. "Flagged" counts every film the rule caught; "on
 |---|---|---|---|---|---|---|---|
 | Title looks like an event screening (opera, concert, anniversary, re-release...) | remove | 155 | 12 | 19 | 47 | 233 | 110 |
 | Released by an event-cinema distributor (Fathom Events, Trafalgar Releasing) | remove | 156 | 7 | 19 | 10 | 192 | 25 |
-| Runtime outside 40 to 240 minutes | remove | 3 | 0 | 1 | 7 | 11 | 8 |
+| Runtime outside 40 to 240 minutes | remove | 3 | 0 | 0 | 7 | 10 | 7 |
 | Opening weekend incomplete in the box office file | remove | 146 | 14 | 29 | 41 | 230 | 59 |
 | Fewer than 3 days of box office data (unless cut off by the end of the file) | remove | 118 | 6 | 15 | 18 | 157 | 8 |
 | Opening earnings per theater far from films on a similar number of theaters | remove | 7 | 1 | 0 | 1 | 9 | 2 |
@@ -41,8 +41,8 @@ A film can break several rules. "Flagged" counts every film the rule caught; "on
 
 | Rule | Train 2018-22 | Validation 2023 | Test 2024 | History (before 2018, 2025) | All |
 |---|---|---|---|---|---|
-| Removed by the screen (after manual decisions) | 247 | 32 | 58 | 95 | 432 |
-| Flagged but kept | 18 | 3 | 0 | 28 | 49 |
+| Removed by the screen (after manual decisions) | 245 | 32 | 57 | 95 | 429 |
+| Flagged but kept | 20 | 3 | 1 | 28 | 52 |
 
 ## 4. Manual decisions
 
@@ -55,10 +55,11 @@ From `data/manual/anomaly_decisions_real.csv` (keep or remove, any film):
 | Go West (2023) | keep | A real release, removed only because TMDb matched a different film with the same title (a short film, or one with no runtime). Its wrong TMDb data is dropped. |
 | The Crossing (2019) | keep | A real release, removed only because TMDb matched a different film with the same title (a short film, or one with no runtime). Its wrong TMDb data is dropped. |
 | Shine (2018) | keep | A real release, removed only because TMDb matched a different film with the same title (a short film, or one with no runtime). Its wrong TMDb data is dropped. |
-| guy-ritchie-s-the-covenant-2023 | remove | Days of The Covenant (2023) filed under a second spelling. The title merge now joins them, so this record no longer exists. |
-| big-george-foreman-2023 | remove | The end of Big George Foreman's run filed under a short title. The title merge now joins it to the full title, so this record no longer exists. |
 | Godzilla Minus One (2024) | remove | A re-release whose title does not say so. |
 | Alita: Battle Angel (2020) | remove | A re-release whose title does not say so. |
+| American Underdog (2021) | keep | Opened on Saturday 25 Dec 2021 (Christmas Day), so a Saturday first day is real, not a missing Friday. |
+| A Journal for Jordan (2021) | keep | Opened on Saturday 25 Dec 2021 (Christmas Day), so a Saturday first day is real, not a missing Friday. |
+| Sight (2024) | keep | A real Angel Studios release directed by Andrew Hyatt, removed only because TMDb's title search picked a 10-minute short (the same problem as The Covenant). The right TMDb film is now set by id. |
 
 From `data/manual/match_decisions_real.csv` (uncertain title matches):
 
@@ -72,21 +73,24 @@ From `data/manual/match_decisions_real.csv` (uncertain title matches):
 
 The other 21 uncertain TMDb matches were checked and are correct (marked keep).
 
-From `data/manual/tmdb_overrides_real.csv`: The Covenant (2023) uses TMDb's "Guy Ritchie's The Covenant" (id 882569) instead of a title search.
+From `data/manual/tmdb_overrides_real.csv`, used instead of a title search: The Covenant (2023) uses TMDb's "Guy Ritchie's The Covenant" (id 882569), and Sight (2024) uses TMDb's "Sight" directed by Andrew Hyatt (id 1057006).
+
+From `data/manual/wikipedia_overrides_real.csv`: Sight (2024) reads page views from "Sight (2024 film)", the article's title in the eight weeks before release. It was later renamed "Sight (2023 film)", and page views stay with the old title, so the search found almost none.
 
 Kept as the rules decide:
 
 - Films with "YYYY Re-release" in the title stay excluded. This also drops a few foreign films whose first US release Box Office Mojo labels that way (Cold War, Arctic, Mary Magdalene).
 - Films removed for earning under $100 per theater on opening weekend stay removed: their cinema release was a token one alongside video on demand.
+- The event-cinema rule also removes a few story films that Fathom Events booked as limited events, such as Winnie the Pooh: Blood and Honey and Lifemark. This is on purpose: an event booking is not the weekly allocation decision ScreenSmart models.
 
 ## 5. Result
 
 | | Train 2018-22 | Validation 2023 | Test 2024 |
 |---|---|---|---|
-| Films in the model table | 1,021 | 202 | 220 |
+| Films in the model table | 1,023 | 202 | 221 |
 | limited | 458 | 58 | 66 |
-| standard | 233 | 65 | 82 |
-| wide | 330 | 79 | 72 |
+| standard | 233 | 65 | 83 |
+| wide | 332 | 79 | 72 |
 
 Before this cleaning:
 

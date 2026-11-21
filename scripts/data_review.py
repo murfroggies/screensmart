@@ -46,10 +46,12 @@ MANUAL_REASONS = {
                   "(a short film, or one with no runtime). Its wrong TMDb data is dropped.",
     "godzilla-minus-one-2024": "A re-release whose title does not say so.",
     "alita-battle-angel-2020": "A re-release whose title does not say so.",
-    "guy-ritchie-s-the-covenant-2023": "Days of The Covenant (2023) filed under a second spelling. The title merge now "
-                                       "joins them, so this record no longer exists.",
-    "big-george-foreman-2023": "The end of Big George Foreman's run filed under a short title. The title merge now "
-                               "joins it to the full title, so this record no longer exists.",
+    "american-underdog-2021": "Opened on Saturday 25 Dec 2021 (Christmas Day), so a Saturday first day is real, "
+                              "not a missing Friday.",
+    "journal-for-jordan-2021": "Opened on Saturday 25 Dec 2021 (Christmas Day), so a Saturday first day is real, "
+                               "not a missing Friday.",
+    "sight-2024": "A real Angel Studios release directed by Andrew Hyatt, removed only because TMDb's title search "
+                  "picked a 10-minute short (the same problem as The Covenant). The right TMDb film is now set by id.",
 }
 MATCH_REASONS = {
     "jesus-2024": "Wrong TMDb match (\"Jesus 2\", 2025): TMDb data dropped.",
@@ -166,13 +168,20 @@ def main():
     out += [f"| {titles.get(r.film_id, r.film_id)} | {r.source} | drop | {MATCH_REASONS.get(r.film_id, '')} |"
             for r in drops.itertuples()]
     out += ["", f"The other {len(keeps)} uncertain TMDb matches were checked and are correct (marked keep).", "",
-            f"From `data/manual/tmdb_overrides_{paths.dataset}.csv`: The Covenant (2023) uses TMDb's \"Guy Ritchie's "
-            "The Covenant\" (id 882569) instead of a title search.", "",
+            f"From `data/manual/tmdb_overrides_{paths.dataset}.csv`, used instead of a title search: The Covenant "
+            "(2023) uses TMDb's \"Guy Ritchie's The Covenant\" (id 882569), and Sight (2024) uses TMDb's \"Sight\" "
+            "directed by Andrew Hyatt (id 1057006).", "",
+            f"From `data/manual/wikipedia_overrides_{paths.dataset}.csv`: Sight (2024) reads page views from "
+            "\"Sight (2024 film)\", the article's title in the eight weeks before release. It was later renamed "
+            "\"Sight (2023 film)\", and page views stay with the old title, so the search found almost none.", "",
             "Kept as the rules decide:", "",
             "- Films with \"YYYY Re-release\" in the title stay excluded. This also drops a few foreign films whose "
             "first US release Box Office Mojo labels that way (Cold War, Arctic, Mary Magdalene).",
             "- Films removed for earning under $100 per theater on opening weekend stay removed: their cinema release "
-            "was a token one alongside video on demand.", ""]
+            "was a token one alongside video on demand.",
+            "- The event-cinema rule also removes a few story films that Fathom Events booked as limited events, such "
+            "as Winnie the Pooh: Blood and Honey and Lifemark. This is on purpose: an event booking is not the "
+            "weekly allocation decision ScreenSmart models.", ""]
 
     # 5. Result.
     out += ["## 5. Result", "", "| | " + " | ".join(SPLIT_NAMES[k] for k in SPLITS[:3]) + " |", "|---|---|---|---|"]
