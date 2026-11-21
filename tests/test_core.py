@@ -468,3 +468,56 @@ def test_a_rejected_match_leaves_that_source_missing_for_that_film_only(tmp_path
     src = pd.DataFrame({"film_id": ["jesus-2024", "deep-sea-2006", "dune-2021"], "genres": ["Drama"] * 3})
     assert drop_rejected_matches(src, "tmdb", drops)["film_id"].tolist() == ["dune-2021"]
     assert len(drop_rejected_matches(src, "omdb", drops)) == 3
+
+
+# ----------------------------------------------------------------------------- leakage guards
+OUTCOME_COLUMNS = {"opening_gross", "opening_theaters", "peak_theaters", "total_gross", "tier", "log_opening",
+                   "log_total", "run_complete", "wiki_views_early", "days_in_release"}
+
+
+def test_no_feature_set_contains_an_outcome_or_post_release_column():
+    from screensmart.early import EARLY_FEATURES
+    from screensmart.features import CRITIC_FEATURES, FACT_FEATURES, SIGNAL_FAMILIES, feature_set
+    plain = ["facts", "all", *[f"facts+{f}" for f in SIGNAL_FAMILIES]]
+    critic = ["facts+critic", "all+critic"]
+    for name in plain + critic:
+        assert not OUTCOME_COLUMNS & set(feature_set(name)), name
+    for name in plain:  # critic scores often appear only at release, so only the "+critic" sets may use them
+        assert not set(CRITIC_FEATURES) & set(feature_set(name)), name
+    assert not OUTCOME_COLUMNS & set(FACT_FEATURES + EARLY_FEATURES)  # the early-forecast models' inputs
+
+
+def _daily(release, late_value):
+    """Days -56..-1 before release: steady values, then `late_value` from day -28 on."""
+    days = pd.date_range(release - pd.Timedelta(days=56), release - pd.Timedelta(days=1))
+    rel = (days - release).days
+    return days, np.where(rel >= -28, late_value, 100 + (rel + 56))
+
+
+def test_early_wiki_ignores_everything_after_day_minus_29():
+    from screensmart.early import early_wiki
+    rd = pd.Timestamp("2024-03-01")
+    days, normal = _daily(rd, 0)
+    _, spiked = _daily(rd, 10_000_000)
+    early_only = {d.strftime("%Y%m%d"): int(v) for d, v in zip(days, normal) if (d - rd).days <= -29}
+    full = {d.strftime("%Y%m%d"): int(v) for d, v in zip(days, spiked)}
+    assert early_wiki(full, rd) == early_wiki(early_only, rd)
+    assert early_wiki(full, rd)["early_wiki_views_28d"] == sum(early_only.values())
+
+
+def test_early_trends_ignores_everything_after_day_minus_29(tmp_path):
+    import json
+    from screensmart.acquire.sources import TRENDS_ANCHOR, weekly_interest
+    from screensmart.early import _trends
+    rd, kw = pd.Timestamp("2024-03-01"), "Film movie"
+    summaries = []
+    for late in (None, 1e6):
+        days, film = _daily(rd, 0 if late is None else late)
+        anchor = np.where((days - rd).days >= -28, 0 if late is None else late, 50)
+        df = pd.DataFrame({kw: film, TRENDS_ANCHOR: anchor}, index=days)
+        if late is None:
+            df = df[(df.index - rd).days <= -29]
+        f = tmp_path / f"{late}.json"
+        f.write_text(json.dumps({"weeks": weekly_interest(df, kw, TRENDS_ANCHOR, rd)}))
+        summaries.append(_trends(f))
+    assert summaries[0] == summaries[1] and summaries[0]["early_trends_peak"] > 0
