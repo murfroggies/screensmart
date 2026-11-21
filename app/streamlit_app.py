@@ -378,7 +378,7 @@ FIELDS = {
     "reddit_posts": None, "reddit_comments": None, "reddit_sentiment": None,
     "early_wiki_views_28d": None, "early_wiki_views_7d": None, "early_wiki_growth": None,
     "early_trends_peak": None, "early_trends_mean": None, "early_trends_slope": None,
-    "n_openings": None, "n_major": None, "n_same_genre": None, "poster": None, "stage": None,
+    "n_openings": None, "n_major": None, "n_same_genre": None, "poster": None, "stage": None, "tmdb_id": None,
 }
 SIGNALS = ["wiki_views_28d", "wiki_views_7d", "wiki_growth", "trends_peak", "trends_mean", "trends_slope",
            "yt_views", "yt_likes", "yt_comments", "yt_days_before", "reddit_posts", "reddit_comments",
@@ -412,6 +412,7 @@ def load_example(film_id: str):
     s["f_director"] = str(r.get("director", "")) if isinstance(r.get("director"), str) else ""
     coll = r.get("collection")
     s["f_collection"] = coll if isinstance(coll, str) and coll.strip() else "(none)"
+    s["f_tmdb_id"] = r.get("tmdb_id") if pd.notna(r.get("tmdb_id")) else None
     s["f_prev_open_m"] = None
     for k in SIGNALS:
         s[f"f_{k}"] = _num(r.get(k))
@@ -473,6 +474,7 @@ def apply_tmdb(t: dict):
     s["f_cast"] = ", ".join(x for x in t["cast"].split("|") if x)
     s["f_director"] = t["director"].split("|")[0]
     s["f_poster"] = t.get("poster_path") or None
+    s["f_tmdb_id"] = t.get("tmdb_id")  # so the film never counts as an earlier part of its own series
     coll = t.get("collection") or ""
     s["f_collection"] = "(none)" if not coll else coll if coll in fc.known_collections() else "(new franchise not in data)"
 
@@ -721,6 +723,7 @@ def build_film() -> tuple[dict, dict, dict | None]:
         "cast": [c.strip() for c in s["f_cast"].split(",") if c.strip()],
         "director": s["f_director"].strip(),
         "collection": "" if coll == "(none)" else ("__new__" if coll.startswith("(new") else coll),
+        "tmdb_id": s.get("f_tmdb_id"),
         **{k: (np.nan if s[f"f_{k}"] is None else s[f"f_{k}"]) for k in SIGNALS + EARLY},
     }
     example = s.get("example_actual")

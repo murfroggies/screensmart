@@ -72,7 +72,7 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `is_franchise` | TMDb | 1 if the film belongs to a TMDb collection or carries a sequel flag. | 100.0% | 2 |
+| `is_franchise` | TMDb collections | 1 if another film in the same TMDb collection was released before this one (sequels made later do not count). Without the collection parts: an earlier entry in the box office history. | 100.0% | 2 |
 | `franchise_prev_log_open` | TMDb + Box Office Mojo export | Log opening of the most recent earlier film in the same collection. | 10.7% | 169 |
 | `franchise_n_prior` | TMDb + Box Office Mojo export | Number of earlier films in the same collection. | 100.0% | 9 |
 
@@ -110,11 +110,11 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `log_yt_views` | YouTube | Log trailer views. Counts are as of collection, not release day (known limitation). | 0.0% | 0 |
-| `log_yt_likes` | YouTube | Log trailer likes, as of collection. | 0.0% | 0 |
-| `log_yt_comments` | YouTube | Log trailer comments, as of collection. | 0.0% | 0 |
-| `yt_like_ratio` | YouTube | (likes + 1) / (views + 100). | 0.0% | 0 |
-| `yt_days_before` | YouTube | Days from trailer upload to release. | 0.0% | 0 |
+| `log_yt_views` | YouTube | Log trailer views. Counts are as of collection, not release day (known limitation). | 95.8% | 1,514 |
+| `log_yt_likes` | YouTube | Log trailer likes, as of collection. | 94.6% | 1,403 |
+| `log_yt_comments` | YouTube | Log trailer comments, as of collection. | 94.1% | 1,081 |
+| `yt_like_ratio` | YouTube | (likes + 1) / (views + 100). | 94.6% | 1,494 |
+| `yt_days_before` | YouTube | Days from trailer upload to release. | 95.8% | 233 |
 
 ## Public preference: social
 
@@ -136,8 +136,8 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `rt_score` | OMDb | Rotten Tomatoes score. Off by default: often only known at release. | 0.0% | 0 |
-| `metacritic` | OMDb | Metacritic score. Off by default: often only known at release. | 0.0% | 0 |
+| `rt_score` | OMDb | Rotten Tomatoes score. Off by default: often only known at release. | 78.0% | 97 |
+| `metacritic` | OMDb | Metacritic score. Off by default: often only known at release. | 72.1% | 82 |
 
 ## Distributor
 

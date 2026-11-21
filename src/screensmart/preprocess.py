@@ -5,6 +5,7 @@ Output:
   artifacts/<ds>/reports/exclusions.json            every rule and how many films it removed
   artifacts/<ds>/reports/anomaly_review.csv         every flagged film, why, and what was done
   artifacts/<ds>/reports/match_review.csv           uncertain title matches across sources
+  data/<ds>/processed/collections.parquet  every part of every TMDb collection (for the franchise flag)
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from sklearn.ensemble import IsolationForest
 from . import config
 from .acquire.boxoffice import load_films
 from .config import Paths
+from .features import count_earlier_parts
 from .utils import distributor_tier, fuzzy_match, log, tier_from_theaters, write_json
 
 EVENT_PATTERN = re.compile(
@@ -85,8 +87,8 @@ def summarise_reddit(r: pd.DataFrame) -> pd.DataFrame:
 
 
 def summarise_tmdb(t: pd.DataFrame) -> pd.DataFrame:
-    keep = ["genres", "runtime", "budget", "original_language", "certification", "cast", "director", "collection",
-            "is_sequel"]
+    keep = ["tmdb_id", "genres", "runtime", "budget", "original_language", "certification", "cast", "director",
+            "collection"]
     out = t.set_index("film_id")[[c for c in keep if c in t.columns]].copy()
     out["budget"] = pd.to_numeric(out["budget"], errors="coerce").where(lambda b: b > 1000)
     return out
@@ -146,6 +148,23 @@ def attach_sources(films: pd.DataFrame, paths: Paths) -> tuple[pd.DataFrame, pd.
             reviews.append(low.assign(year=pd.to_datetime(src["release_date"]).dt.year))
     review_df = pd.concat(reviews) if reviews else pd.DataFrame(columns=["title", "year", "film_id", "match_score", "source"])
     return out.reset_index(), review_df, coverage
+
+
+def attach_collection_parts(films: pd.DataFrame, paths: Paths) -> pd.DataFrame:
+    """Add `franchise_earlier_parts` (other parts of the film's TMDb collection released before
+    it) and save the parts table for the dashboard. Without raw/tmdb_collections.csv the column
+    is left out and the franchise flag falls back to the box office history."""
+    raw, out = paths.raw / "tmdb_collections.csv", paths.processed / "collections.parquet"
+    if not raw.exists() or "collection" not in films:
+        out.unlink(missing_ok=True)  # never leave a parts table from an older build behind
+        log.info("collections: %s not collected", raw.name)
+        return films
+    parts = pd.read_csv(raw)[["collection", "collection_id", "part_tmdb_id", "part_title", "part_release_date"]]
+    parts.to_parquet(out, index=False)
+    films = films.assign(franchise_earlier_parts=count_earlier_parts(films, parts))
+    log.info("collections: %d parts in %d collections; %d films follow an earlier part",
+             len(parts), parts["collection"].nunique(), int((films["franchise_earlier_parts"] > 0).sum()))
+    return films
 
 
 # ----------------------------------------------------------------------------- screening
@@ -217,6 +236,7 @@ def build(paths: Paths) -> pd.DataFrame:
 
     films, match_review, coverage = attach_sources(films, paths)
     match_review.to_csv(paths.reports / "match_review.csv", index=False)
+    films = attach_collection_parts(films, paths)
 
     n0 = len(films)
     films = films[films["peak_theaters"] >= config.MIN_PEAK_THEATERS]

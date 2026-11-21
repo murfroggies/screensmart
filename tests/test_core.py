@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from types import SimpleNamespace
 
 from screensmart import config
 from screensmart.acquire.boxoffice import _resolve, films_from_daily, opening_weekend_window
@@ -355,3 +356,103 @@ def test_nearest_holiday_names_only_holidays_within_the_opening_window():
     assert nearest_holiday("2024-11-27") == "Thanksgiving Day"   # Wednesday before Thanksgiving
     assert nearest_holiday("2024-12-25") == "Christmas Day"
     assert nearest_holiday("2024-03-01") is None
+
+
+# ----------------------------------------------------------------------------- franchise flag
+def _franchise_films(**extra):
+    films = pd.DataFrame({
+        "film_id": ["joker-2019", "top-gun-maverick-2022", "dune-2021", "venom-2018"],
+        "title": ["Joker", "Top Gun: Maverick", "Dune", "Venom"],
+        "release_date": pd.to_datetime(["2019-10-04", "2022-05-27", "2021-10-22", "2018-10-05"]),
+        "distributor": "Warner Bros.", "distributor_tier": "major", "genres": "Drama", "cast": "", "director": "",
+        "tmdb_id": [475557, 361743, 438631, 335983],
+        "collection": ["Joker Collection", "Top Gun Collection", "Dune Collection", "Venom Collection"],
+        "opening_gross": [9.6e7, 1.26e8, 4.1e7, 8.0e7],
+    })
+    return films.assign(**extra)
+
+
+_PARTS = pd.DataFrame({
+    "collection": ["Joker Collection", "Joker Collection", "Top Gun Collection", "Top Gun Collection",
+                   "Dune Collection", "Dune Collection"],
+    "part_tmdb_id": [475557, 889737, 744, 361743, 438631, 693134],
+    "part_release_date": ["2019-10-01", "2024-10-01", "1986-05-16", "2022-05-24", "2021-09-15", "2024-02-27"],
+})
+
+
+def test_a_first_film_whose_sequel_came_later_is_not_a_franchise_entry():
+    from screensmart.features import build_features, count_earlier_parts
+    films = _franchise_films()
+    films["franchise_earlier_parts"] = count_earlier_parts(films, _PARTS)
+    X = build_features(films, history=films, schedule=films)
+    assert X.loc[0, "is_franchise"] == 0  # Joker (2019): Folie a Deux came in 2024
+
+
+def test_a_sequel_to_a_film_older_than_the_box_office_history_is_flagged():
+    from screensmart.features import build_features, count_earlier_parts
+    films = _franchise_films()
+    films["franchise_earlier_parts"] = count_earlier_parts(films, _PARTS)
+    X = build_features(films, history=films, schedule=films)
+    assert films.loc[1, "franchise_earlier_parts"] == 1  # Top Gun (1986), not in our history
+    assert X.loc[1, "is_franchise"] == 1 and X.loc[1, "franchise_n_prior"] == 0
+
+
+def test_a_film_is_never_its_own_earlier_part():
+    from screensmart.features import count_earlier_parts
+    # Dune's TMDb date (Venice, 2021-09-15) is before its US opening: it must still not count itself.
+    n = count_earlier_parts(_franchise_films(), _PARTS)
+    assert n.iloc[2] == 0
+    # A collection the parts file lacks is unknown (NaN), and no collection at all is 0.
+    assert np.isnan(n.iloc[3])
+    assert count_earlier_parts(_franchise_films(collection=""), _PARTS).eq(0).all()
+
+
+def test_franchise_flag_falls_back_to_box_office_history_without_parts():
+    from screensmart.features import build_features, count_earlier_parts
+    films = _franchise_films(collection=["X", "X", "Y", "Venom Collection"])
+    X = build_features(films, history=films, schedule=films)  # no franchise_earlier_parts column
+    # Only Top Gun: Maverick follows an earlier film of its collection in the history (Joker, 2019).
+    assert X["is_franchise"].tolist() == [0, 1, 0, 0]
+    # With parts, a collection missing from them falls back the same way for that film only.
+    films = _franchise_films()
+    films["franchise_earlier_parts"] = count_earlier_parts(films, _PARTS)
+    assert build_features(films, history=films, schedule=films)["is_franchise"].tolist() == [0, 1, 0, 0]
+
+
+def test_dashboard_series_choice_counts_parts_before_the_release_date():
+    from types import SimpleNamespace
+    from screensmart.predict import Forecaster
+    fc = SimpleNamespace(parts=_PARTS, history=_franchise_films())
+    rows = pd.DataFrame({"release_date": pd.to_datetime(["2019-10-04", "2026-05-01"])})
+    count = lambda film: Forecaster.earlier_parts(fc, rows, film).tolist()  # noqa: E731
+    assert count({"collection": ""}) == [0, 0]
+    assert count({"collection": "__new__"}) == [1, 1]
+    assert count({"collection": "Joker Collection", "film_id": "joker-2019"}) == [0, 1]  # replay: own id from history
+    assert count({"collection": "Top Gun Collection"}) == [1, 2]
+    assert np.isnan(count({"collection": "Unknown Collection"})).all()
+
+
+def test_collection_parts_skips_films_without_a_collection_link():
+    from screensmart.acquire.sources import collection_parts
+
+    class R:
+        def __init__(self, code, body=None):
+            self.status_code, self.ok, self._b = code, code == 200, body or {}
+
+        def json(self):
+            return self._b
+
+    pages = {"/movie/1": R(404), "/movie/2": R(200, {"belongs_to_collection": {"id": 9, "name": "Top Gun Collection"}}),
+             "/collection/9": R(200, {"name": "Top Gun Collection", "parts": [
+                 {"id": 744, "title": "Top Gun", "release_date": "1986-05-16"},
+                 {"id": 361743, "title": "Top Gun: Maverick", "release_date": ""}]})}
+    http = SimpleNamespace(get=lambda url, params=None: pages[url[url.index("/", 8) + 2:]])
+    v = collection_parts([1, 2], http, {})
+    assert v["collection_id"] == 9 and [p["tmdb_id"] for p in v["parts"]] == [744, 361743]
+
+
+def test_deploy_bundle_includes_the_collection_parts():
+    from screensmart.deploy import bundle_paths
+    names = [p.name for p in bundle_paths(config.Paths("real"))]
+    assert "collections.parquet" in names and "films.parquet" in names
+

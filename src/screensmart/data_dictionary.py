@@ -25,7 +25,9 @@ DEFINITIONS: dict[str, tuple[str, str, str]] = {
     "log_budget": ("Film attribute", "TMDb", "Log of production budget in dollars. Budgets of $1,000 or less are treated as missing."),
     "star_power": ("Film attribute", "TMDb + " + BO, f"Best shrunk prior-average log opening among lead cast and director, using only earlier films (shrinkage K={config.STAR_SHRINK_K})."),
     "star_known": ("Film attribute", "TMDb + " + BO, "How many of the lead cast and director have an earlier film in the data."),
-    "is_franchise": ("Franchise history", "TMDb", "1 if the film belongs to a TMDb collection or carries a sequel flag."),
+    "is_franchise": ("Franchise history", "TMDb collections",
+                     "1 if another film in the same TMDb collection was released before this one (sequels made "
+                     "later do not count). Without the collection parts: an earlier entry in the box office history."),
     "franchise_prev_log_open": ("Franchise history", "TMDb + " + BO, "Log opening of the most recent earlier film in the same collection."),
     "franchise_n_prior": ("Franchise history", "TMDb + " + BO, "Number of earlier films in the same collection."),
     "days_to_holiday": ("Holiday and timing", CAL, "Days to the nearest federal holiday, Valentine's Day, Easter or Halloween."),

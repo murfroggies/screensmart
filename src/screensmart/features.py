@@ -189,6 +189,51 @@ def competition(films: pd.DataFrame, schedule: pd.DataFrame) -> pd.DataFrame:
                                       "n_same_genre_same_weekend"], index=films.index)
 
 
+def count_earlier_parts(films: pd.DataFrame, parts: pd.DataFrame) -> pd.Series:
+    """How many other films in each film's TMDb collection came out strictly before it.
+
+    `parts` has one row per collection part (collection, part_tmdb_id, part_release_date). The
+    film itself never counts (matched on tmdb_id). 0 for films with no collection, NaN for a
+    collection missing from `parts`, so the caller can fall back for just those films."""
+    coll = films.get("collection", pd.Series(np.nan, index=films.index))
+    own = pd.to_numeric(films.get("tmdb_id", pd.Series(np.nan, index=films.index)), errors="coerce")
+    rds = pd.to_datetime(films["release_date"])
+    p = parts.assign(part_release_date=pd.to_datetime(parts["part_release_date"], errors="coerce"),
+                     part_tmdb_id=pd.to_numeric(parts["part_tmdb_id"], errors="coerce"))
+    by_coll = {c: g for c, g in p.groupby("collection")}
+    out = []
+    for c, rd, tid in zip(coll, rds, own):
+        if not (isinstance(c, str) and c.strip()):
+            out.append(0.0)
+            continue
+        g = by_coll.get(c)
+        if g is None:
+            out.append(np.nan)
+            continue
+        others = g if pd.isna(tid) else g[g["part_tmdb_id"] != tid]
+        out.append(float((others["part_release_date"] < rd).sum()))  # unknown dates never count
+    return pd.Series(out, index=films.index, name="franchise_earlier_parts")
+
+
+def franchise_flag(f: pd.DataFrame, n_prior: pd.Series) -> pd.Series:
+    """1 when another film in the same series was already out on release day.
+
+    TMDb adds a film to a collection once a sequel exists, so "has a collection" would mark
+    Joker (2019) or Dune (2021) as franchise entries because of sequels made years later. With
+    the collection parts (`franchise_earlier_parts`), a film counts only if another part came
+    out before it, which also catches sequels to films older than the box office history (Top
+    Gun: Maverick). Without them, or for a collection the parts file lacks, the fallback is an
+    earlier entry in the box office history (`franchise_n_prior`)."""
+    from .utils import log
+    fallback = n_prior.reindex(f.index).fillna(0) > 0
+    if "franchise_earlier_parts" not in f:
+        log.warning("features: no collection parts (franchise_earlier_parts), so is_franchise uses "
+                    "earlier entries in the box office history only")
+        return fallback.astype(int)
+    earlier = pd.to_numeric(f["franchise_earlier_parts"], errors="coerce")
+    return (earlier > 0).where(earlier.notna(), fallback).astype(int)
+
+
 # ----------------------------------------------------------------------------- main
 def build_features(films: pd.DataFrame, history: pd.DataFrame, schedule: pd.DataFrame | None = None) -> pd.DataFrame:
     """Raw per-film fields -> feature frame (NaN where unknown; imputation happens later)."""
@@ -224,10 +269,9 @@ def build_features(films: pd.DataFrame, history: pd.DataFrame, schedule: pd.Data
     X["log_budget"] = np.log(pd.to_numeric(f["budget"], errors="coerce").where(lambda b: b > 1000))
 
     X = X.join(star_power(f, history))
-    in_collection = f["collection"].map(lambda c: isinstance(c, str) and bool(c.strip()))
-    flagged = pd.to_numeric(f["is_sequel"], errors="coerce").fillna(0) > 0 if "is_sequel" in f else False
-    X["is_franchise"] = (in_collection | flagged).astype(int)
-    X = X.join(franchise_history(f, history))
+    fh = franchise_history(f, history)
+    X["is_franchise"] = franchise_flag(f, fh["franchise_n_prior"])
+    X = X.join(fh)
 
     rd = f["release_date"]
     X["days_to_holiday"] = rd.map(days_to_nearest_holiday)

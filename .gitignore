@@ -12,3 +12,4 @@ artifacts/
 *.log
 catboost_info/
 *.egg-info/
+data/*/processed_backup_*/

@@ -7,6 +7,7 @@ measured after opening leaks into the forecast.
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import os
 import re
@@ -137,6 +138,67 @@ def collect_tmdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) ->
 
     return run_collector(films, Cache(paths.cache, "tmdb"), fetch, lambda row, v: [v],
                          paths.raw / "tmdb.csv", "tmdb", limit)
+
+
+def collection_key(name: str) -> str:
+    """A file name for a collection: readable slug plus a short hash, so similar names never clash."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60]
+    return f"{slug}-{hashlib.md5(name.encode()).hexdigest()[:6]}"
+
+
+def collection_parts(tmdb_ids, http: Http, auth: dict) -> dict:
+    """Every part of the collection one of these films belongs to. TMDb lists the collection on
+    each film's own page, so the first film that names it gives the id. {} if none does."""
+    for tmdb_id in tmdb_ids:
+        r = http.get(f"{TMDB_BASE}/movie/{int(tmdb_id)}", auth)
+        if r.status_code in (401, 403):
+            raise RuntimeError(f"TMDb rejected the key (HTTP {r.status_code})")
+        if r.status_code == 404:
+            continue
+        if not r.ok:
+            raise RuntimeError(f"TMDb details HTTP {r.status_code}")
+        coll = r.json().get("belongs_to_collection") or {}
+        if not coll.get("id"):
+            continue
+        c = http.get(f"{TMDB_BASE}/collection/{coll['id']}", auth)
+        if not c.ok:
+            raise RuntimeError(f"TMDb collection HTTP {c.status_code}")
+        return {"collection_id": coll["id"], "tmdb_name": c.json().get("name", coll.get("name", "")),
+                "parts": [{"tmdb_id": p.get("id"), "title": p.get("title", ""), "release_date": p.get("release_date") or ""}
+                          for p in c.json().get("parts", [])]}
+    return {}
+
+
+def collect_tmdb_collections(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
+    """All parts (TMDb id, title, release date) of every collection named in raw/tmdb.csv.
+
+    A film's own TMDb page names its collection as soon as any sequel exists, even one made
+    years later. The parts list lets the franchise flag ask the question a forecaster could
+    have answered on release day: was another film in this series already out?
+    `films` is unused: the collections come from the TMDb file. One JSON per collection."""
+    key = os.environ.get("TMDB_API_KEY")
+    if not key:
+        log.warning("tmdb_collections: TMDB_API_KEY not set, skipping")
+        return None
+    src = paths.raw / "tmdb.csv"
+    if not src.exists():
+        log.warning("tmdb_collections: %s missing, collect tmdb first", src.name)
+        return None
+    t = pd.read_csv(src, usecols=["tmdb_id", "collection"]).dropna()
+    t = t[t["collection"].astype(str).str.strip() != ""]
+    colls = (t.groupby("collection")["tmdb_id"].apply(lambda s: [int(x) for x in s.drop_duplicates()])
+             .rename("tmdb_ids").reset_index())
+    colls["key"] = colls["collection"].map(collection_key)
+    http, auth = tmdb_client(key)
+
+    def to_rows(row, v):
+        return [{"collection_id": v["collection_id"], "part_tmdb_id": p["tmdb_id"], "part_title": p["title"],
+                 "part_release_date": p["release_date"]} for p in v.get("parts", [])]
+
+    return run_collector(colls, Cache(paths.cache, "tmdb_collections"),
+                         lambda row: collection_parts(row.tmdb_ids, http, auth), to_rows,
+                         paths.raw / "tmdb_collections.csv", "tmdb_collections", limit,
+                         key="key", id_cols=("collection",))
 
 
 # --------------------------------------------------------------------------- YouTube
@@ -316,6 +378,7 @@ def collect_omdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) ->
 COLLECTORS = {
     "wikipedia": collect_wikipedia,
     "tmdb": collect_tmdb,
+    "tmdb_collections": collect_tmdb_collections,
     "youtube": collect_youtube,
     "reddit": collect_reddit,
     "trends": collect_trends,

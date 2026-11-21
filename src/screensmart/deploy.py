@@ -21,7 +21,7 @@ CONTENTS = ("models", "reports")  # under artifacts/<dataset>
 def bundle_paths(paths: config.Paths) -> list[Path]:
     """Only what the dashboard reads: no raw exports, API caches or logs."""
     files = [paths.models.parent / c for c in CONTENTS]
-    return files + [paths.processed / "films.parquet", paths.processed / "model_table.parquet"]
+    return files + [paths.processed / f for f in ("films.parquet", "model_table.parquet", "collections.parquet")]
 
 
 def make_bundle(paths: config.Paths, out: Path = BUNDLE_PATH) -> Path:

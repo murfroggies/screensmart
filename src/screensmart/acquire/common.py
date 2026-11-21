@@ -87,9 +87,13 @@ def run_collector(
     out_csv: Path,
     name: str,
     limit: int | None = None,
+    key: str = "film_id",
+    id_cols: tuple = ("film_id", "title", "release_date"),
 ) -> pd.DataFrame:
-    """Fetch every film not yet cached, then flatten the whole cache to `out_csv`."""
-    todo = [r for _, r in films.iterrows() if cache.get(r.film_id) is None]
+    """Fetch every row not yet cached, then flatten the whole cache to `out_csv`.
+    Rows are films by default; `key` names the column that picks the cache file and
+    `id_cols` the columns copied into every output row."""
+    todo = [r for _, r in films.iterrows() if cache.get(r[key]) is None]
     cached = len(films) - len(todo)
     if limit:
         todo = todo[:limit]
@@ -97,10 +101,10 @@ def run_collector(
     failures_in_a_row = 0
     for i, row in enumerate(todo, 1):
         try:
-            cache.put(row.film_id, fetch(row))
+            cache.put(row[key], fetch(row))
             failures_in_a_row = 0
         except Exception as e:  # keep going; the film just stays uncached and is retried next run
-            log.warning("%s: %s failed: %s", name, row.title, e)
+            log.warning("%s: %s failed: %s", name, row.get("title", row[key]), e)
             failures_in_a_row += 1
             if failures_in_a_row >= MAX_FAILURES_IN_A_ROW:  # bad key or used-up quota: stop asking
                 log.error("%s: stopping after %d failures in a row; rerun to resume", name, failures_in_a_row)
@@ -110,10 +114,10 @@ def run_collector(
 
     rows = []
     for _, row in films.iterrows():
-        value = cache.get(row.film_id)
+        value = cache.get(row[key])
         if value:
             for r in to_rows(row, value):
-                rows.append({"film_id": row.film_id, "title": row.title, "release_date": row.release_date, **r})
+                rows.append({**{c: row[c] for c in id_cols}, **r})
     df = pd.DataFrame(rows)
     if df.empty:  # e.g. a rejected key: leave any existing file alone
         log.warning("%s: nothing collected, %s left unchanged", name, out_csv.name)

@@ -15,7 +15,7 @@ from .acquire.sources import tmdb_client, tmdb_lookup
 from .config import Paths
 from .early import BUNDLE as EARLY_BUNDLE, CUTOFF, early_features, early_wiki
 from .explain import contributions, film_label
-from .features import SIGNAL_FEATURES, build_features, nearest_holiday
+from .features import SIGNAL_FEATURES, build_features, count_earlier_parts, nearest_holiday
 from .pipeline import load_bundle
 from .preprocess import summarise_wikipedia
 from .stage2 import CLASSES, confidence_label, stage2_matrix
@@ -63,6 +63,8 @@ class Forecaster:
         self.s1, self.s2, self.cols, self.summary = b["stage1"], b["stage2"], b["feature_cols"], b["summary"]
         self.history = pd.read_parquet(paths.processed / "films.parquet")
         self.table = pd.read_parquet(paths.processed / "model_table.parquet")
+        parts = paths.processed / "collections.parquet"
+        self.parts = pd.read_parquet(parts) if parts.exists() else None
         # The release calendar ends with the data; competition after this date is unknown, not zero.
         self.calendar_end = pd.to_datetime(self.history["release_date"]).max()
         early = paths.models / EARLY_BUNDLE
@@ -95,6 +97,24 @@ class Forecaster:
         c = self.history["collection"].dropna()
         return sorted(c[c.astype(str).str.strip() != ""].unique().tolist())
 
+    def earlier_parts(self, rows: pd.DataFrame, film: dict) -> pd.Series:
+        """Choosing a series in the form means "this film follows earlier films in it": it counts
+        as a franchise entry when a part of that collection came out before the release date.
+        "(new franchise not in data)" (`__new__`) always counts. A series the parts table lacks
+        gets NaN, so the flag falls back to earlier entries in the box office history."""
+        coll = film.get("collection") or ""
+        if not isinstance(coll, str) or not coll.strip():
+            return pd.Series(0.0, index=rows.index)
+        if coll == "__new__":
+            return pd.Series(1.0, index=rows.index)
+        if self.parts is None:
+            return pd.Series(np.nan, index=rows.index)
+        tid = film.get("tmdb_id")
+        if (tid is None or pd.isna(tid)) and "tmdb_id" in self.history:  # a replay: the film's own TMDb id
+            own = self.history.loc[self.history["film_id"] == film.get("film_id"), "tmdb_id"]
+            tid = own.iloc[0] if len(own) else np.nan
+        return count_earlier_parts(rows.assign(collection=coll, tmdb_id=tid), self.parts)
+
     def stages(self) -> list[str]:
         return [k for k in STAGES if k == "final" or k in self.horizons]
 
@@ -111,6 +131,7 @@ class Forecaster:
             f["distributor_tier"] = distributor_tier(f.get("distributor"))
         rows = pd.DataFrame([{**f, "release_date": d} for d in dates] if dates is not None else [f])
         rows["release_date"] = pd.to_datetime(rows["release_date"])
+        rows["franchise_earlier_parts"] = self.earlier_parts(rows, f)
         history = self.history[self.history["film_id"] != f["film_id"]]
         X = build_features(rows, history=history, schedule=history)
         # The release calendar ends with the data: competition after it is unknown (imputed like any blank).
