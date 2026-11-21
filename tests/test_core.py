@@ -717,6 +717,40 @@ def test_a_redirect_s_views_are_added_to_the_article_s():
         assert v["by_title"]["Sight (2024 film)"] == {"20240430": 100, "20240501": 900}
 
 
+def test_wikipedia_file_reads_extra_titles_and_excludes(tmp_path, monkeypatch):
+    from screensmart.acquire import sources
+    monkeypatch.setattr(sources, "ROOT", tmp_path)
+    (tmp_path / "data" / "manual").mkdir(parents=True)
+    (tmp_path / "data" / "manual" / "wikipedia_overrides_real.csv").write_text(
+        "film_id,article,extra_titles,exclude\n"
+        "sight-2024,Sight (2024 film),,\n"
+        "alpha-2018,,Alpha (film),\n"
+        "get-out-2018,,,Get Out until 2017-12-17;Get out\n")
+    m = sources.wikipedia_manual(SimpleNamespace(dataset="real"))
+    assert m["sight-2024"] == {"article": "Sight (2024 film)", "extra": [], "exclude": []}
+    assert m["alpha-2018"] == {"article": None, "extra": ["Alpha (film)"], "exclude": []}
+    assert m["get-out-2018"]["exclude"] == [("Get Out", "2017-12-17"), ("Get out", None)]
+    # rows with a blank article do not override the search
+    assert sources.wikipedia_overrides(SimpleNamespace(dataset="real")) == {"sight-2024": "Sight (2024 film)"}
+
+
+def test_extra_titles_are_added_and_excluded_days_are_dropped():
+    from screensmart.acquire.sources import article_views
+    fake = _FakeWiki({"Sight (2023 film)": {"20240501": 5, "20240502": 7},
+                      "Sight (2024 film)": {"20240430": 100, "20240501": 900},
+                      "Sight (film)": {"20240430": 40, "20240502": 60}})  # old title, now a disambiguation page
+    a, b = pd.Timestamp("2024-03-29"), pd.Timestamp("2024-05-23")
+    v = article_views("Sight (2023 film)", a, b, fake, extra=["Sight (film)", "Sight (2024 film)"])
+    assert v["views"] == {"20240430": 140, "20240501": 905, "20240502": 67}  # a redirect named again is not doubled
+    # the redirect was another page until 30 April: its views up to then are dropped, later ones kept
+    v = article_views("Sight (2023 film)", a, b, fake, exclude=[("Sight (2024 film)", "2024-04-30")])
+    assert v["views"] == {"20240501": 905, "20240502": 7}
+    # a title excluded with no date is left out on every day; a day nothing else covers stays missing
+    v = article_views("Sight (2023 film)", a, b, fake, exclude=[("Sight (2024 film)", None)])
+    assert v["views"] == {"20240501": 5, "20240502": 7}
+    assert v["by_title"]["Sight (2024 film)"] == {"20240430": 100, "20240501": 900}  # raw views kept for review
+
+
 def test_days_with_no_data_on_any_title_stay_missing():
     from screensmart.acquire.sources import add_daily_views
     combined = add_daily_views([{"20240501": 5}, {"20240503": 2}, {}])

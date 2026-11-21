@@ -1,2 +1,13 @@
-film_id,article
-sight-2024,Sight (2024 film)
+film_id,article,extra_titles,exclude
+sight-2024,Sight (2024 film),,
+alpha-2018,,Alpha (film),
+escape-room-2019,,Escape Room (film),
+love-again-2023,,Love Again (film),
+ma-2019,,Ma (film),
+anna-2019,,Anna (2019 film),
+air-2023,,Air (2023 film),
+tarot-2024,,Tarot (2024 film),
+protege-2021,The Protégé,,
+clifford-the-big-red-dog-2021,Clifford the Big Red Dog (film),,
+get-out-2018,,,Get Out until 2017-12-17;Get out until 2017-12-17
+sanju-2018,,,Sanju until 2018-05-31

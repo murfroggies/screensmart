@@ -32,7 +32,7 @@ A column with one distinct value has no data behind it yet and cannot affect the
 
 | Column | Source | Definition | Complete | Distinct |
 |---|---|---|---|---|
-| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 85.4% | 1,225 |
+| `wiki_views_early` | Wikipedia | Page views 29-56 days before release. Never a model input; placebo outcome in the causal analysis. | 85.4% | 1,227 |
 
 ## Film attribute
 

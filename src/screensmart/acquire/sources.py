@@ -79,13 +79,35 @@ def add_daily_views(series: list[dict]) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
-def article_views(title: str, start: pd.Timestamp, end: pd.Timestamp, http: Http) -> dict:
-    """Daily views of a film's article plus every title redirecting to it (old names after a rename)."""
+def drop_excluded(by_title: dict[str, dict], exclude) -> list[dict]:
+    """Each title's views minus the excluded ones. exclude holds (title, until): until None drops the
+    title, a YYYY-MM-DD date drops its days up to and including that date (while it was another page)."""
+    cut = {t: (u.replace("-", "") if u else None) for t, u in exclude}
+    out = []
+    for t, v in by_title.items():
+        if t in cut:
+            v = {} if cut[t] is None else {d: x for d, x in v.items() if d > cut[t]}
+        out.append(v)
+    return out
+
+
+def article_views(title: str, start: pd.Timestamp, end: pd.Timestamp, http: Http,
+                  extra=(), exclude=()) -> dict:
+    """Daily views of a film's article plus every title redirecting to it (old names after a rename).
+
+    extra: more titles to add, for a release-time title that later became a disambiguation page (it is then
+    no longer a redirect). exclude: (title, until) pairs for a title that was a different page at the time."""
     article, redirects = article_and_redirects(title, http)
-    by_title = {t: daily_views(t, start, end, http) for t in [article, *redirects]}
+    titles = [article, *redirects, *[t for t in extra if t != article and t not in redirects]]
+    by_title = {t: daily_views(t, start, end, http) for t in titles}
+    unknown = sorted({t for t, _ in exclude} - set(by_title))
+    if unknown:
+        log.warning("wikipedia: excluded titles not found for %s: %s", article, unknown)
     # Each title's own views are kept too, so a redirect that was a different page at the time (a
     # disambiguation page that later pointed at the film) can be spotted.
-    return {"article": article, "redirects": redirects, "views": add_daily_views(list(by_title.values())),
+    return {"article": article, "redirects": redirects, "extra": [t for t in titles if t in extra],
+            "exclude": [[t, u] for t, u in exclude],
+            "views": add_daily_views(drop_excluded(by_title, exclude)),
             "by_title": {t: v for t, v in by_title.items() if v}}
 
 
@@ -95,7 +117,7 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
     Wikimedia throttles clients that give no contact, so set WIKI_CONTACT in .env; without
     it requests are paced at one per 0.6 s, with it at one per 0.3 s."""
     http = Http(min_interval=0.3 if os.environ.get("WIKI_CONTACT") else 0.6)
-    overrides = wikipedia_overrides(paths)
+    manual = wikipedia_manual(paths)
     api = WIKI_API
 
     def find_article(title: str, year: int) -> str | None:
@@ -112,11 +134,13 @@ def collect_wikipedia(films: pd.DataFrame, paths: Paths, limit: int | None = Non
 
     def fetch(row):
         rd = pd.Timestamp(row.release_date)
-        article = overrides.get(row.film_id) or find_article(row.title, rd.year)
+        m = manual.get(row.film_id, {})
+        article = m.get("article") or find_article(row.title, rd.year)
         if not article:
             return {}
         start, end = _window(rd)
-        return article_views(article, start, end, http)  # the article plus its redirects (renamed titles)
+        # the article plus its redirects (renamed titles), plus or minus the reviewer's titles
+        return article_views(article, start, end, http, m.get("extra", []), m.get("exclude", []))
 
     def to_rows(row, v):
         rd = pd.Timestamp(row.release_date)
@@ -192,8 +216,8 @@ def manual_overrides(paths: Paths, source: str, column: str) -> dict:
     f = ROOT / "data" / "manual" / f"{source}_overrides_{paths.dataset}.csv"
     if not f.exists():
         return {}
-    o = pd.read_csv(f, dtype=str).dropna()
-    return {fid.strip(): v.strip() for fid, v in zip(o["film_id"], o[column])}
+    o = pd.read_csv(f, dtype=str).dropna(subset=["film_id", column])  # other columns may be blank
+    return {fid.strip(): v.strip() for fid, v in zip(o["film_id"], o[column]) if v.strip()}
 
 
 def tmdb_overrides(paths: Paths) -> dict:
@@ -206,6 +230,37 @@ def wikipedia_overrides(paths: Paths) -> dict:
     with the title an article had at the time, so a film whose article was renamed after release needs
     the title it had in the eight weeks before."""
     return manual_overrides(paths, "wikipedia", "article")
+
+
+def _split_titles(cell) -> list[str]:
+    return [t.strip() for t in str(cell).split(";") if t.strip()] if isinstance(cell, str) else []
+
+
+def wikipedia_manual(paths: Paths) -> dict:
+    """film_id -> {"article", "extra", "exclude"} from data/manual/wikipedia_overrides_<ds>.csv.
+
+    Columns: film_id, article (blank: search as usual), extra_titles and exclude, both separated by ";".
+    extra_titles: release-time titles that later became disambiguation pages, so they are no longer
+    redirects but their views in the eight weeks before release were about the film.
+    exclude: titles whose views were about something else at the time, each "Title" (all days) or
+    "Title until YYYY-MM-DD" (days up to and including that date, before the film took over the title)."""
+    f = ROOT / "data" / "manual" / f"wikipedia_overrides_{paths.dataset}.csv"
+    if not f.exists():
+        return {}
+    o = pd.read_csv(f, dtype=str)
+    out = {}
+    for r in o.to_dict("records"):
+        fid = str(r.get("film_id") or "").strip()
+        if not fid or fid == "nan":
+            continue
+        exclude = []
+        for e in _split_titles(r.get("exclude")):
+            m = re.fullmatch(r"(.+?)\s+until\s+(\d{4}-\d{2}-\d{2})", e)
+            exclude.append((m.group(1).strip(), m.group(2)) if m else (e, None))
+        article = r.get("article")
+        out[fid] = {"article": article.strip() if isinstance(article, str) and article.strip() else None,
+                    "extra": _split_titles(r.get("extra_titles")), "exclude": exclude}
+    return out
 
 
 def collect_tmdb(films: pd.DataFrame, paths: Paths, limit: int | None = None) -> pd.DataFrame | None:
