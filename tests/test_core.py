@@ -1116,3 +1116,25 @@ def test_pick_trailer_gives_the_same_answer_whatever_youtubes_order():
            "published": "2026-01-01T00:00:00Z"}
     title = "The Hunger Games: Sunrise on the Reaping"
     assert pick_trailer(title, [two, one, fan])["id"] == pick_trailer(title, [one, two, fan])["id"] == "fS35YSjopjE"
+
+
+# ----------------------------------------------------------------------------- data-source credits
+def test_credits_carry_each_sources_required_wording():
+    from screensmart.credits import CLOSING, CREDITS, TRENDS_LINE, credits_text
+    text = credits_text()
+    assert "This product uses the TMDB API but is not endorsed or certified by TMDB." in text
+    assert "Data source: Google Trends (https://www.google.com/trends)" in text and TRENDS_LINE in text
+    assert "licensed under CC BY-NC 4.0 and used for non-commercial purposes." in text
+    assert "Page views from the Wikimedia Analytics API (CC0)." in text
+    assert any(url == "https://www.youtube.com/t/terms" for _, _, links in CREDITS for _, url in links)
+    assert text.endswith(CLOSING) and "Forecasts are advice only." in CLOSING
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    assert "trends_source()" in app and "credits_section()" in app  # shown under the upload and on the page
+
+
+def test_user_agent_always_gives_wikimedia_a_contact(monkeypatch):
+    from screensmart.acquire.common import user_agent
+    monkeypatch.delenv("WIKI_CONTACT", raising=False)
+    assert "no contact set" not in user_agent() and "https://screensmart-jeanette.streamlit.app" in user_agent()
+    monkeypatch.setenv("WIKI_CONTACT", "someone@example.org")
+    assert "someone@example.org" in user_agent() and "no contact set" not in user_agent()

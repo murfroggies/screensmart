@@ -34,6 +34,7 @@ from screensmart.model_card import write_model_card
 from screensmart.features import distributor_key
 from screensmart.acquire.sources import tmdb_client, tmdb_details, trends_explore_url
 from screensmart.autofill import autofill_film, search_films, upcoming_films
+from screensmart.credits import CLOSING, CREDITS, TMDB_URL, TRENDS_LINE, TRENDS_URL
 from screensmart.advice import group_drivers, sig_money, tier_check, tier_opening_ranges, weekend_gap_note
 from screensmart.predict import (Forecaster, fetch_tmdb, fetch_trends, fetch_wikipedia, fetch_youtube, find_trailer,
                                  redact, stage_for, trends_from_csv)
@@ -197,6 +198,14 @@ h1,h2,h3,h4,h5,h6{letter-spacing:-.005em}
 .ss-done{color:#C4C0B8} .ss-todo{font-weight:600}
 .ss-case{font-size:.9rem;line-height:1.55}
 .ss-credit{margin-top:28px;padding-top:12px;border-top:1px solid rgba(243,237,226,.08);font-size:.74rem;color:#ADA9A2}
+.ss-source{margin-top:-4px;font-size:.76rem;color:#C4C0B8}
+.ss-source a,.ss-credits a{color:#F5C451}
+.ss-credits ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:.86rem;line-height:1.45}
+.ss-credits li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 12px;align-items:baseline}
+.ss-credits li b{display:flex;align-items:center;gap:8px}
+@media (max-width:640px){.ss-credits li{grid-template-columns:1fr}}
+.ss-tmdb img{height:12px;width:auto;display:block}
+.ss-credits p{margin:12px 0 0;padding-top:10px;border-top:1px solid rgba(243,237,226,.10);font-size:.84rem;color:#C4C0B8}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 """
@@ -736,6 +745,7 @@ def trends_upload():
                        "before release.")
     b.file_uploader("Upload the CSV from Google Trends", type="csv", key="trends_file", on_change=do_trends,
                     help="On Google Trends, use the download button on “Interest over time”.")
+    st.html(f'<div class="ss-source">{trends_source()}</div>')
     note("trends_note")
 
 
@@ -1360,6 +1370,38 @@ def results(film, overrides, ex):
         "Distributor": st.column_config.TextColumn(width=96)})
 
 
+TMDB_LOGO = (Path(__file__).with_name("tmdb_logo.svg").read_text()
+             if Path(__file__).with_name("tmdb_logo.svg").exists() else "")
+
+
+def trends_source() -> str:
+    return esc(TRENDS_LINE).replace(esc(TRENDS_URL), f'<a href="{TRENDS_URL}" target="_blank" rel="noopener">{TRENDS_URL}</a>')
+
+
+def credit_html(text: str, links) -> str:
+    """One credit line with its links made clickable (or added after it when the label isn't in the text)."""
+    out, extra = esc(text), []
+    for label, url in links:
+        a = f'<a href="{url}" target="_blank" rel="noopener">{esc(label)}</a>'
+        if esc(label) in out and label != "TMDB":
+            out = out.replace(esc(label), a, 1)
+        elif label != "TMDB":
+            extra.append(a)
+    return out + (" " + " · ".join(extra) if extra else "")
+
+
+def credits_section():
+    """Data sources and credits, worded as each source's terms ask (src/screensmart/credits.py)."""
+    logo = (f'<a class="ss-tmdb" href="{TMDB_URL}" target="_blank" rel="noopener" title="The Movie Database (TMDB)">'
+            f'<img src="data:image/svg+xml;utf8,{quote(TMDB_LOGO)}" alt="The Movie Database (TMDB)" height="12"></a>'
+            if TMDB_LOGO else "")
+    rows = "".join(f'<li><b>{esc(src)}{logo if src == "TMDB" else ""}</b><span>{credit_html(text, links)}</span></li>'
+                   for src, text, links in CREDITS)
+    with st.expander("Data sources and credits", icon=":material/info:"):
+        st.html(f'<section class="ss-credits" aria-label="Data sources and credits"><ul>{rows}</ul>'
+                f'<p>{esc(CLOSING)}</p></section>')
+
+
 def page_forecast():
     init_form()
     apply_autofill()
@@ -1377,6 +1419,7 @@ def page_forecast():
     film, overrides, ex = build_film()
     with right:
         results(film, overrides, ex)
+    credits_section()
 
 
 # ----------------------------------------------------------------------------- weekend slate page

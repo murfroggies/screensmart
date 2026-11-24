@@ -15,10 +15,12 @@ from ..utils import log, normalize_title
 
 MAX_FAILURES_IN_A_ROW = 5
 USER_AGENT = "ScreenSmart/0.1 (academic capstone research; {contact})"
+# Wikimedia asks every client for contact details; the live app's address when WIKI_CONTACT isn't set.
+DEFAULT_CONTACT = "https://screensmart-jeanette.streamlit.app"
 
 
 def user_agent() -> str:
-    return USER_AGENT.format(contact=os.environ.get("WIKI_CONTACT") or "no contact set")
+    return USER_AGENT.format(contact=os.environ.get("WIKI_CONTACT") or DEFAULT_CONTACT)
 
 
 class Cache:
