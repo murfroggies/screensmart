@@ -799,12 +799,13 @@ def film_form():
             b.selectbox("Distributor *", fc.known_distributors(), key="f_distributor", index=None,
                         placeholder="Choose or type...", accept_new_options=True)
             st.multiselect("Genres *", config.GENRES, key="f_genres", placeholder="Pick one or more")
-            a, b, c = st.columns(3)
-            a.selectbox("Rating", RATINGS, key="f_rating")
-            b.number_input("Runtime (min)", 40, 240, key="f_runtime")
-            c.number_input("Budget ($M)", 0.0, 500.0, key="f_budget_m", step=1.0, help="Leave blank if unknown.")
-            st.toggle("English-language film", key="f_english")
-            with st.expander("Cast, director and franchise"):
+            with st.expander("More details: rating, runtime, budget, cast and franchise"):
+                st.caption("Optional. Find a film fills these in, and a blank box gets a typical value.")
+                a, b, c = st.columns(3)
+                a.selectbox("Rating", RATINGS, key="f_rating")
+                b.number_input("Runtime (min)", 40, 240, key="f_runtime")
+                c.number_input("Budget ($M)", 0.0, 500.0, key="f_budget_m", step=1.0, help="Leave blank if unknown.")
+                st.toggle("English-language film", key="f_english")
                 a, b = st.columns(2)
                 a.text_input("Lead cast", key="f_cast", placeholder="Comma separated",
                              help="Names are matched to their past box office.")
@@ -979,11 +980,10 @@ def nice_label(feature: str, label: str) -> str:
 def story(r) -> str:
     d = key_drivers(r)
     out = []
-    for sign, word in ((1, "Biggest lifts"), (-1, "Biggest drags")):
+    for sign, word in ((1, "Pushed the forecast up"), (-1, "Pushed it down")):
         top = d[np.sign(d["contribution_log"]) == sign].head(2) if len(d) else d
-        if len(top):
-            items = ", ".join(f"{esc(nice_label(f, lab))} ({v:+.0f}%)"
-                              for f, lab, v in zip(top["feature"], top["label"], top["pct"]))
+        if len(top):  # just the names here; the sizes are under "Why this forecast"
+            items = ", ".join(esc(nice_label(f, lab)) for f, lab in zip(top["feature"], top["label"]))
             out.append(f"<b>{word}:</b> {items}")
     return "<br>".join(out)
 
@@ -1015,7 +1015,8 @@ def hero(r, film, warning: str | None):
     hit = r.test.get("coverage_%", m["stage1"]["interval"]["coverage_%"])
     days_out = (film["release_date"].normalize() - pd.Timestamp.today().normalize()).days
     upcoming = "film_id" not in film and days_out > 1
-    record = (f'On 2024 films, forecasts made {STAGE_SHORT[r.stage]} were within 2x of the real opening '
+    record = (f'On 2024 films, forecasts made {STAGE_SHORT[r.stage]} had the real opening inside the range '
+              f'{hit:.0f}% of the time. The best guess was between half and double it '
               f'{r.test["within_2x_%"]:.0f}% of the time.' if "within_2x_%" in r.test else "")
     early = (f'<div class="ss-early"><b>{days_out} days to release.</b> The range narrows as release nears.</div>'
              if upcoming and r.stage != "final" else "")
@@ -1034,13 +1035,13 @@ def hero(r, film, warning: str | None):
             <div class="ss-ctitle">{esc(film['title'])}</div></div>
           <div class="ss-tierbadge" title="Recommended release width"><b>{r.tier}</b><span>{TIER_RANGE[r.tier]}</span></div></div>
         {early}<div class="ss-verdict">Plan a <b>{r.tier}</b> release: {TIER_RANGE[r.tier]} at peak.
-          Likely opening: <b>{sig_money(r.low)} to {sig_money(r.high)}</b>. Central estimate: <b>{sig_money(r.point)}</b>.</div>
+          Likely opening: <b>{sig_money(r.low)} to {sig_money(r.high)}</b>. Best guess: <b>{sig_money(r.point)}</b>.</div>
         {warn}
         <div class="ss-nums">
           <div><div class="ss-eyebrow" title="On 2024 films, ranges built this way held the real opening {hit:.0f}% of the time."
-              >Likely opening ({COV}% range)</div>
+              >Likely opening range</div>
             <div class="ss-big">{sig_money(r.low)} to {sig_money(r.high)}</div></div>
-          <div><div class="ss-eyebrow" title="The middle of the range: the single most likely figure.">Central estimate</div>
+          <div><div class="ss-eyebrow" title="The middle of the range: the single most likely figure.">Best guess</div>
             <div class="ss-big">{sig_money(r.point)}</div></div>
         </div>
         <div class="ss-record">{record}</div>
@@ -1117,7 +1118,8 @@ def poster_rail(n: int = 8):
     wide = t[t["tier"] == "wide"]
     wide = pd.concat([wide[wide["film_id"] == "dune-part-two-2024"], wide[wide["film_id"] != "dune-part-two-2024"]])
     picks = pd.concat([wide.head(4), t[t["tier"] == "standard"].head(2), t[t["tier"] == "limited"].head(2)])
-    st.html('<div class="ss-rail-h">2024 examples: pick one to see its forecast next to what happened</div>')
+    st.html('<div class="ss-rail-h"><b>Test it on real 2024 films.</b> The models never saw these, so each forecast '
+            'sits next to what really happened. To plan an upcoming film, use Find a film below.</div>')
     cols = st.container(key="rail").columns(n, gap="small")
     for col, row in zip(cols, picks.head(n).itertuples()):
         with col:
@@ -1176,9 +1178,9 @@ def move_release(d: dt.date):
 
 
 def best_weekend(film, overrides, r, ex):
-    st.markdown("##### Best weekend", help="The same film opening on other weeks around its date, with each weekend's "
-                "season, holidays and competing releases. Studios save the biggest dates for their biggest films, so "
-                "read a gap between weekends as a guide, not a promise.")
+    st.caption("The same film opening on other weeks around its date, with each weekend's season, holidays and "
+               "competing releases. Studios save the biggest dates for their biggest films, so read a gap between "
+               "weekends as a guide, not a promise.")
     span = st.segmented_control("Weeks either side", [2, 4, 6, 8], default=4, required=True, key="wk_span",
                                 format_func=lambda w: f"±{w} weeks")
     w = weekend_sweep(ds, film, overrides, r.stage, span)
@@ -1284,8 +1286,8 @@ def summary_html(film, r, ex) -> str:
     actual = (f"<p><b>Actual:</b> {money(ex['opening'])} opening, peak {ex['peak']:,} theaters, released "
               f"{ex['tier']}.</p>" if ex else "")
     t2, p2 = runner_up(r)
-    record = (f"On 2024 films, forecasts made {STAGE_SHORT[r.stage]} were within 2x of the real opening "
-              f"{r.test['within_2x_%']:.0f}% of the time." if "within_2x_%" in r.test else "")
+    record = (f"On 2024 films, the best guess for forecasts made {STAGE_SHORT[r.stage]} was between half and "
+              f"double the real opening {r.test['within_2x_%']:.0f}% of the time." if "within_2x_%" in r.test else "")
     check = tier_check(r.point, r.tier, tier_ranges(ds))
     warning = f"<p><b>Check this recommendation.</b> {esc(check)}, so treat it as low confidence.</p>" if check else ""
     missing = ("<h3>Missing details</h3><ul>" + "".join(f"<li>{esc(x['text'])}</li>" for x in r.missing) + "</ul>"
@@ -1304,7 +1306,7 @@ td,th{{border-bottom:1px solid #E2DDD3;padding:6px 8px;text-align:left}}.k{{colo
 {esc(film['certification'])} · {film['runtime']} min</p>
 <div class="box"><p><span class="tier">{r.tier.upper()}</span> {TIER_RANGE[r.tier]} at peak ·
 {r.proba[r.tier]:.0%} probability · {r.confidence} confidence. Next most likely: {t2} ({p2:.0%}).</p>
-<p><b>Likely opening: {sig_money(r.low)} to {sig_money(r.high)}. Central estimate: {sig_money(r.point)}.</b></p>
+<p><b>Likely opening: {sig_money(r.low)} to {sig_money(r.high)}. Best guess: {sig_money(r.point)}.</b></p>
 <p class="k">Forecast made {STAGE_SHORT[r.stage]}. {STAGE_TEXT[r.stage]} {record}</p>{warning}{actual}</div>
 {missing}
 <h3>Drivers</h3><table><tr><th>Factor</th><th>Effect</th></tr>{rows}</table>
@@ -1340,34 +1342,40 @@ def results(film, overrides, ex):
                       mime="text/html", icon=":material/download:", width="stretch", on_click="ignore")
     if ex:
         actual_card(r, ex)
-    st.markdown("##### Release width", help=f"The recommended tier on the scale of all three, with a typical peak "
-                                             f"for it. Tiers: limited {TIER_RANGE['limited']}, standard "
-                                             f"{TIER_RANGE['standard']}, wide {TIER_RANGE['wide']}.")
-    tier_scale(r)
-    st.markdown(f"##### Forecast and {COV}% range")
-    range_chart(r, ex)
-    best_weekend(film, overrides, r, ex)
-    if len(r.drivers):
-        st.markdown("##### What moved the forecast", help="Starts from a typical film and applies each factor in turn. "
-                                                          "Effects multiply, so +50% then −20% gives +20%.")
-        driver_chart(r)
-    st.markdown("##### Similar past films")
-    cmp = r.comparables.assign(Poster=[poster_url(POSTERS.get(f, {}).get("poster"), "w92") or ""
-                                       for f in r.comparables["film_id"]])
-    cmp = cmp.rename(columns={"title": "Film", "year": "Year", "distributor": "Distributor",
-                              "opening_$M": "Opening", "peak_theaters": "Peak theaters", "tier": "Tier"})
-    cmp = cmp[["Poster", "Film", "Year", "Tier", "Opening", "Peak theaters", "Distributor"]]
-    # Widths add up to 600 px: the whole table fits the results panel at 1440 px wide (about 660 px), and
-    # Peak theaters, which ends at about 500 px, stays fully visible at 1280 px (about 570 px).
-    st.dataframe(cmp, hide_index=True, width="stretch", row_height=64, column_config={
-        "Poster": st.column_config.ImageColumn("", width=44),
-        "Film": st.column_config.TextColumn(width=150),
-        "Year": st.column_config.NumberColumn(format="%d", width=52),
-        "Tier": st.column_config.TextColumn(width=60),
-        "Opening": st.column_config.NumberColumn(format="$%.1fM", width=78),
-        "Peak theaters": st.column_config.ProgressColumn(format="%d", min_value=0, width=120,
-                                                         max_value=int(fc.table["peak_theaters"].max())),
-        "Distributor": st.column_config.TextColumn(width=96)})
+    st.markdown("##### More detail")
+    with st.expander("Why this forecast", icon=":material/insights:"):
+        if len(r.drivers):
+            st.caption("Starts from a typical film and applies each factor in turn. Effects multiply, so +50% "
+                       "then −20% gives +20%.")
+            driver_chart(r)
+        else:
+            st.caption("No breakdown is available for this forecast.")
+    with st.expander("Similar past films", icon=":material/movie:"):
+        st.caption("The likely opening range (bar) and best guess (diamond), next to the openings of similar past "
+                   "films.")
+        range_chart(r, ex)
+        cmp = r.comparables.assign(Poster=[poster_url(POSTERS.get(f, {}).get("poster"), "w92") or ""
+                                           for f in r.comparables["film_id"]])
+        cmp = cmp.rename(columns={"title": "Film", "year": "Year", "distributor": "Distributor",
+                                  "opening_$M": "Opening", "peak_theaters": "Peak theaters", "tier": "Tier"})
+        cmp = cmp[["Poster", "Film", "Year", "Tier", "Opening", "Peak theaters", "Distributor"]]
+        # Widths add up to 600 px: the whole table fits the results panel at 1440 px wide (about 660 px), and
+        # Peak theaters, which ends at about 500 px, stays fully visible at 1280 px (about 570 px).
+        st.dataframe(cmp, hide_index=True, width="stretch", row_height=64, column_config={
+            "Poster": st.column_config.ImageColumn("", width=44),
+            "Film": st.column_config.TextColumn(width=150),
+            "Year": st.column_config.NumberColumn(format="%d", width=52),
+            "Tier": st.column_config.TextColumn(width=60),
+            "Opening": st.column_config.NumberColumn(format="$%.1fM", width=78),
+            "Peak theaters": st.column_config.ProgressColumn(format="%d", min_value=0, width=120,
+                                                             max_value=int(fc.table["peak_theaters"].max())),
+            "Distributor": st.column_config.TextColumn(width=96)})
+    with st.expander("Try other weekends", icon=":material/date_range:"):
+        best_weekend(film, overrides, r, ex)
+    with st.expander("Where this sits among the three sizes", icon=":material/straighten:"):
+        st.caption(f"Limited is {TIER_RANGE['limited']}, standard {TIER_RANGE['standard']} and wide "
+                   f"{TIER_RANGE['wide']}, counted at the film's peak.")
+        tier_scale(r)
 
 
 TMDB_LOGO = (Path(__file__).with_name("tmdb_logo.svg").read_text()

@@ -1138,3 +1138,19 @@ def test_user_agent_always_gives_wikimedia_a_contact(monkeypatch):
     assert "no contact set" not in user_agent() and "https://screensmart-jeanette.streamlit.app" in user_agent()
     monkeypatch.setenv("WIKI_CONTACT", "someone@example.org")
     assert "someone@example.org" in user_agent() and "no contact set" not in user_agent()
+
+
+# ----------------------------------------------------------------------------- forecast page wording and layout
+def test_forecast_page_keeps_to_the_screen_plan_in_plain_words():
+    """The first screen shows the screen plan in plain words; the extra panels fold away, and the 2024 films say
+    what they are for."""
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    for old in ("Central estimate", "Biggest lifts", "Biggest drags", "2024 examples:"):
+        assert old not in app, old
+    assert "Best guess" in app and "Pushed the forecast up" in app
+    assert "Test it on real 2024 films." in app and "The models never saw these" in app
+    for panel in ("Why this forecast", "Similar past films", "Try other weekends",
+                  "Where this sits among the three sizes", "More details: rating, runtime, budget, cast and franchise"):
+        assert f'st.expander("{panel}"' in app, panel
+    assert "\u2014" not in app  # no em dashes in what people see
+
