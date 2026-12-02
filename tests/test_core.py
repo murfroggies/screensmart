@@ -1194,3 +1194,13 @@ def test_weekend_slate_puts_the_biggest_best_guess_first_and_names_it():
                        "strongest case for more.")
     assert slate_view([row("Only", 1e6, "wide")])[2] is None  # no comparison with a single film
     assert "Forecast" not in show.columns and "Poster" not in show.columns
+
+
+def test_find_a_film_explains_its_two_ways_and_keeps_the_search():
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    assert 'st.caption("Search any film by title and click Use, or choose from the list of upcoming releases.")' in app
+    assert 'placeholder="Type a title, then click Use"' in app
+    assert 'f"Or choose from upcoming US releases (next 8 weeks, {len(up)} films)"' in app
+    assert "Or pick an upcoming US release" not in app
+    # the search comes back after a visit to another page (Streamlit drops widget values on a page change)
+    assert 's["find_q"] = s["find_q_kept"]' in app and 's["find_q_kept"] = q or ""' in app

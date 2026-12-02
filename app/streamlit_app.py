@@ -581,10 +581,16 @@ def film_finder():
         st.caption("Find a film needs a TMDb API key in this app's secrets. Fill in the boxes below by hand.")
         return
     today = dt.date.today()
+    st.caption("Search any film by title and click Use, or choose from the list of upcoming releases.")
+    # Streamlit drops a widget's value when the user visits another page; a plain copy brings the search back.
+    if not s.get("find_q") and s.get("find_q_kept"):
+        s["find_q"] = s["find_q_kept"]
     q = st.text_input("Find a film", key="find_q", type="search", live="400ms",
-                      placeholder="Start typing a title, e.g. Sunrise on the Reaping",
-                      help="Searches TMDb as you type. Upcoming US releases are listed first. Picking a film fills "
-                           "in the details, the buzz and the franchise, then shows the forecast.")
+                      placeholder="Type a title, then click Use",
+                      help="Searches TMDb as you type; pressing Enter searches straight away and keeps your text. "
+                           "Upcoming US releases are listed first. Click Use to fill in the details, the buzz and the "
+                           "franchise, then see the forecast.")
+    s["find_q_kept"] = q or ""  # follows what the user typed, so clearing the box on purpose still clears it
     if q and len(q.strip()) >= 2:
         try:
             hits = tmdb_search(q.strip(), today)
@@ -607,7 +613,7 @@ def film_finder():
         st.caption(f"TMDb's upcoming list failed: {redact(err)[:120]}")
     if up:
         names = {f["tmdb_id"]: f"{f['title']} · {when_label(f)}" for f in up}
-        st.selectbox(f"Or pick an upcoming US release (next 8 weeks, {len(up)} films)", list(names), index=None,
+        st.selectbox(f"Or choose from upcoming US releases (next 8 weeks, {len(up)} films)", list(names), index=None,
                      key="upcoming_pick", format_func=names.get, placeholder="Choose a film",
                      on_change=lambda: request_autofill(s.get("upcoming_pick")))
     req = s.pop("autofill_req", None)
