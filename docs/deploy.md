@@ -102,12 +102,29 @@ The repository is private, so the app is private too: only you can open it at fi
 ([Share your app](https://docs.streamlit.io/deploy/streamlit-community-cloud/share-your-app), see
 "Share your private app")
 
+## Updating the app after a code change
+
+Community Cloud picks up a push within a minute or two and reruns `app/streamlit_app.py` with the new code. It
+does **not** reload the code under `src/screensmart/`: the copy loaded before the push stays in memory. So after a
+push that changes anything in `src/`, the app can stop with an error such as "ImportError: This app has encountered
+an error", because the new dashboard asks the old library code for something it doesn't have yet.
+
+After any push that changes `src/`, reboot the app:
+
+1. Go to <https://share.streamlit.io> and sign in.
+2. In your workspace, click **⋮** next to the screensmart app, then **Reboot**.
+3. Click **Reboot** again to confirm. The app shows "Your app is in the oven" for about a minute, then starts with
+   all the new code.
+
+(From inside the app, **Manage app** in the lower-right corner, then **⋮**, then **Reboot app**, does the same.)
+A push that only changes `app/` or the docs doesn't need a reboot.
+
 ## Updating the app after a retrain
 
 1. Run `.venv/bin/python -m screensmart bundle --dataset real`. This rewrites `deploy/screensmart_bundle.tar.gz`
    with only what the dashboard uses.
-2. Commit the new bundle and push. Community Cloud picks up the push, restarts the app, and the app unpacks the new
-   bundle because it differs from the one it unpacked before.
+2. Commit the new bundle and push, then reboot the app as above. On start, the app unpacks the new bundle because
+   it differs from the one it unpacked before.
 
 ## Speed and memory
 
@@ -144,4 +161,6 @@ Memory: about 350 MB at peak, against Community Cloud's limit of 690 MB minimum 
 
 - Open the app and click **Manage app** in the lower-right corner to see the logs. Only you see them.
 - "This app has gone over its resource limits": click **Manage app**, then reboot.
+- "ImportError" right after a push: the app is still running the old code in `src/`. Reboot it (see "Updating the
+  app after a code change").
 - A library error at install time: check that the Python version in Advanced settings is 3.11.
