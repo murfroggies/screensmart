@@ -1163,3 +1163,16 @@ def test_size_confidence_is_labelled_as_being_about_the_size():
     assert "chance {r.tier} is right</span>" in app and "confidence in the size</span>" in app
     assert "probability</span>" not in app  # the bare "97% probability" chip is gone
     assert 'title="Chance this tier is the right one, from the tier model."' in app and 'title="{conf_tip}"' in app
+
+
+def test_size_and_money_disagreement_says_what_to_do():
+    from screensmart.advice import size_disagreement
+    ranges = {"limited": (11e3, 620e3), "standard": (210e3, 6.9e6), "wide": (5.4e6, 72e6)}
+    msg = size_disagreement(740e3, "wide", ranges, "standard", 0.2)
+    assert msg == ("The size model and the money forecast disagree. A wide release usually opens at $5.4M to $72M, "
+                   "but this forecast is $740K. Before booking, add any missing details, open Similar past films "
+                   "under More detail, and consider the next most likely size (standard, 20% likely).")
+    assert size_disagreement(70e6, "wide", ranges, "standard", 0.03) is None  # Dune: inside the usual range
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    i = app.index("warning = size_disagreement(r.point, r.tier, tier_ranges(ds), *runner_up(r))")
+    assert 'r.confidence = "Low"' in app[i:i + 250]  # the confidence is still forced to Low

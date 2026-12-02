@@ -64,6 +64,19 @@ def tier_check(point: float, tier: str, ranges: dict) -> str | None:
             f"This forecast is {sig_money(point)}")
 
 
+def size_disagreement(point: float, tier: str, ranges: dict, next_tier: str, next_p: float) -> str | None:
+    """When the best guess is outside the recommended size's usual opening (the same test as tier_check), say that
+    the two models disagree and what to do before booking. None when they agree."""
+    if tier_check(point, tier, ranges) is None:
+        return None
+    lo, hi = ranges[tier]
+    a = "An" if tier[0] in "aeiou" else "A"
+    return (f"The size model and the money forecast disagree. {a} {tier} release usually opens at {sig_money(lo)} "
+            f"to {sig_money(hi)}, but this forecast is {sig_money(point)}. Before booking, add any missing details, "
+            f"open Similar past films under More detail, and consider the next most likely size "
+            f"({next_tier}, {next_p:.0%} likely).")
+
+
 @dataclass(frozen=True)
 class Field:
     key: str
