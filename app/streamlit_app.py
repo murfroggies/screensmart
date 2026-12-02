@@ -583,8 +583,9 @@ def film_finder():
         return
     today = dt.date.today()
     st.caption("Search any film by title and click Use, or choose from the list of upcoming releases.")
-    # Streamlit drops a widget's value when the user visits another page; a plain copy brings the search back.
-    if not s.get("find_q") and s.get("find_q_kept"):
+    # Streamlit drops a widget's value (the key goes) when the user visits another page; a plain copy brings the
+    # search back. A box the user cleared on purpose keeps its key, so it stays empty.
+    if "find_q" not in s and s.get("find_q_kept"):
         s["find_q"] = s["find_q_kept"]
     q = st.text_input("Find a film", key="find_q", type="search", live="400ms",
                       placeholder="Type a title, then click Use",

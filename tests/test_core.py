@@ -1204,6 +1204,7 @@ def test_find_a_film_explains_its_two_ways_and_keeps_the_search():
     assert "Or pick an upcoming US release" not in app
     # the search comes back after a visit to another page (Streamlit drops widget values on a page change)
     assert 's["find_q"] = s["find_q_kept"]' in app and 's["find_q_kept"] = q or ""' in app
+    assert 'if "find_q" not in s and s.get("find_q_kept"):' in app  # only when the value was dropped, not cleared
 
 
 def test_timing_text_explains_the_stage_and_says_when_the_next_one_is_ready():
