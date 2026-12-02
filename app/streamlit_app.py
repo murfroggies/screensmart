@@ -35,8 +35,8 @@ from screensmart.features import distributor_key
 from screensmart.acquire.sources import tmdb_client, tmdb_details, trends_explore_url
 from screensmart.autofill import autofill_film, search_films, upcoming_films
 from screensmart.credits import CLOSING, CREDITS, TMDB_URL, TRENDS_LINE, TRENDS_URL
-from screensmart.advice import (group_drivers, sig_money, size_disagreement, slate_view, tier_opening_ranges,
-                                weekend_gap_note)
+from screensmart.advice import (group_drivers, sig_money, size_disagreement, slate_view, stage_availability,
+                                tier_opening_ranges, weekend_gap_note)
 from screensmart.predict import (Forecaster, fetch_tmdb, fetch_trends, fetch_wikipedia, fetch_youtube, find_trailer,
                                  redact, stage_for, trends_from_csv)
 
@@ -60,7 +60,8 @@ STAGE_PLAIN = {"facts": "5+ weeks before", "early": "1 to 4 weeks before", "fina
 STAGE_SHORT = {"facts": "5+ weeks before release", "early": "1 to 4 weeks before release",
                "final": "the day before release"}
 STAGE_TEXT = {"facts": "Film facts only: buzz this far out isn't measured yet.",
-              "early": "Film facts plus buzz from weeks 8 to 5 before release.",
+              "early": "Uses film facts plus buzz from 8 to 5 weeks before release, the latest weeks that are "
+                       "complete at this point.",
               "final": "Film facts plus buzz up to the day before release."}
 POSTER = "https://image.tmdb.org/t/p/{size}{path}"
 POSTERS = json.loads((Path(__file__).with_name("posters.json")).read_text()) \
@@ -844,15 +845,17 @@ def film_form():
 
 
 def stage_wait(stage: str) -> str:
-    """For a film still to come, when the chosen stage's buzz will be complete."""
+    """For a film still to come: when the chosen stage's buzz will be complete, or, when it already is, when the
+    later forecasts become available."""
     s = st.session_state
     if s.get("example_actual") and s["example_actual"]["title"] == s["f_title"]:
         return ""
-    rd = pd.Timestamp(s["f_release_date"])
+    rd, today = pd.Timestamp(s["f_release_date"]), pd.Timestamp.today().normalize()
     ready = {"early": rd - pd.Timedelta(days=28), "final": rd - pd.Timedelta(days=1)}.get(stage)
-    if ready is None or ready <= pd.Timestamp.today().normalize():
-        return ""
-    return f" That buzz is complete on {ready:%d %b %Y}; until then its boxes stay blank."
+    if ready is not None and ready > today:
+        return f" That buzz is complete on {ready:%d %b %Y}; until then its boxes stay blank."
+    later = stage_availability(stage, rd, today)
+    return f" {later}" if later else ""
 
 
 def early_buzz():

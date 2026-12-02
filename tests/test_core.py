@@ -1204,3 +1204,21 @@ def test_find_a_film_explains_its_two_ways_and_keeps_the_search():
     assert "Or pick an upcoming US release" not in app
     # the search comes back after a visit to another page (Streamlit drops widget values on a page change)
     assert 's["find_q"] = s["find_q_kept"]' in app and 's["find_q_kept"] = q or ""' in app
+
+
+def test_timing_text_explains_the_stage_and_says_when_the_next_one_is_ready():
+    from screensmart.advice import stage_availability
+    from screensmart.predict import stage_for
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    assert ('"Uses film facts plus buzz from 8 to 5 weeks before release, the latest weeks that are "\n'
+            '                       "complete at this point."') in app
+    assert "stage_availability(stage, rd, today)" in app
+    rd = "2026-12-04"  # Behemoth!, two days out: the app picks 1 to 4 weeks before
+    assert stage_for(rd, "2026-12-02") == "early"
+    assert stage_availability("early", rd, "2026-12-02") == "The day-before forecast is available from 3 Dec 2026."
+    assert stage_for(rd, "2026-12-03") == "final"  # ...and the day-before model from the date it names
+    assert stage_availability("facts", rd, "2026-10-01") == (
+        "The 1 to 4 weeks before forecast is available from 6 Nov 2026, and the day-before forecast from 3 Dec 2026.")
+    assert stage_for(rd, "2026-11-05") == "facts" and stage_for(rd, "2026-11-06") == "early"
+    assert stage_availability("early", rd, "2026-12-03") == "The day-before forecast is available now."
+    assert stage_availability("final", rd, "2026-12-02") == "" and stage_availability("early", rd, "2026-12-05") == ""

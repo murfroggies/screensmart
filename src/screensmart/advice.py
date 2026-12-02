@@ -77,6 +77,24 @@ def size_disagreement(point: float, tier: str, ranges: dict, next_tier: str, nex
             f"({next_tier}, {next_p:.0%} likely).")
 
 
+def stage_availability(stage: str, release_date, today) -> str:
+    """For a film still to come, when the later forecasts become available, by the same rule as
+    predict.stage_for: the 1 to 4 weeks forecast from 28 days before release, the day-before one from the day
+    before. "" for a film already out, or for the day-before forecast itself."""
+    from .early import CUTOFF
+    rd, today = pd.Timestamp(release_date).normalize(), pd.Timestamp(today).normalize()
+    if rd <= today or stage not in ("facts", "early"):
+        return ""
+    early, final = rd - pd.Timedelta(days=CUTOFF - 1), rd - pd.Timedelta(days=1)
+
+    def on(d):
+        return "now" if d <= today else f"from {d.day} {d:%b %Y}"
+    if stage == "facts":
+        return (f"The 1 to 4 weeks before forecast is available {on(early)}, and the day-before forecast "
+                f"{on(final)}.")
+    return f"The day-before forecast is available {on(final)}."
+
+
 def slate_view(rows: list[dict]) -> tuple[pd.DataFrame, pd.DataFrame, str | None]:
     """The weekend slate, biggest best guess first: (the rows in that order, the table people see, a one-line
     summary naming the film with the strongest case for more screens, or None with fewer than two films)."""
