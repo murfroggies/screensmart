@@ -1176,3 +1176,21 @@ def test_size_and_money_disagreement_says_what_to_do():
     app = (config.ROOT / "app" / "streamlit_app.py").read_text()
     i = app.index("warning = size_disagreement(r.point, r.tier, tier_ranges(ds), *runner_up(r))")
     assert 'r.confidence = "Low"' in app[i:i + 250]  # the confidence is still forced to Low
+
+
+def test_weekend_slate_puts_the_biggest_best_guess_first_and_names_it():
+    import datetime as dt
+    from screensmart.advice import slate_view
+    row = lambda film, point, tier: {"Poster": None, "Film": film, "Release date": dt.date(2026, 12, 4),
+                                     "Distributor": "X", "Forecast made": "1 to 4 weeks before", "Tier": tier,
+                                     "Probability": 0.6, "Confidence": "Medium", "Forecast": point,
+                                     "Low": point / 3, "High": point * 4}
+    df, show, summary = slate_view([row("Small", 0.73e6, "standard"), row("Behemoth!", 1.3e6, "standard"),
+                                    row("Big", 0.9e6, "wide")])
+    assert list(show.columns[:3]) == ["Film", "Best guess", "Likely range"]
+    assert show["Film"].tolist() == ["Behemoth!", "Big", "Small"] and df["Film"].tolist() == show["Film"].tolist()
+    assert show["Best guess"].tolist() == ["$1.3M", "$900K", "$730K"] and show["Likely range"][0] == "$430K to $5.2M"
+    assert summary == ("Biggest expected opening: Behemoth! (best guess $1.3M). If screens are short, it has the "
+                       "strongest case for more.")
+    assert slate_view([row("Only", 1e6, "wide")])[2] is None  # no comparison with a single film
+    assert "Forecast" not in show.columns and "Poster" not in show.columns

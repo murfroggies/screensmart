@@ -77,6 +77,24 @@ def size_disagreement(point: float, tier: str, ranges: dict, next_tier: str, nex
             f"({next_tier}, {next_p:.0%} likely).")
 
 
+def slate_view(rows: list[dict]) -> tuple[pd.DataFrame, pd.DataFrame, str | None]:
+    """The weekend slate, biggest best guess first: (the rows in that order, the table people see, a one-line
+    summary naming the film with the strongest case for more screens, or None with fewer than two films)."""
+    df = pd.DataFrame(rows).sort_values(["Forecast", "Film"], ascending=[False, True]).reset_index(drop=True)
+    show = pd.DataFrame({
+        "Film": df["Film"], "Best guess": df["Forecast"].map(sig_money),
+        "Likely range": [f"{sig_money(lo)} to {sig_money(hi)}" for lo, hi in zip(df["Low"], df["High"])],
+        "Size": df["Tier"].str.title(), "Chance": 100 * df["Probability"],
+        "Confidence": df["Confidence"], "Release date": df["Release date"],
+        "Distributor": df["Distributor"], "Forecast made": df["Forecast made"]})
+    summary = None
+    if len(df) >= 2:
+        top = df.iloc[0]
+        summary = (f"Biggest expected opening: {top['Film']} (best guess {sig_money(top['Forecast'])}). "
+                   "If screens are short, it has the strongest case for more.")
+    return df, show, summary
+
+
 @dataclass(frozen=True)
 class Field:
     key: str

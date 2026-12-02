@@ -35,7 +35,7 @@ from screensmart.features import distributor_key
 from screensmart.acquire.sources import tmdb_client, tmdb_details, trends_explore_url
 from screensmart.autofill import autofill_film, search_films, upcoming_films
 from screensmart.credits import CLOSING, CREDITS, TMDB_URL, TRENDS_LINE, TRENDS_URL
-from screensmart.advice import (group_drivers, sig_money, size_disagreement, tier_opening_ranges,
+from screensmart.advice import (group_drivers, sig_money, size_disagreement, slate_view, tier_opening_ranges,
                                 weekend_gap_note)
 from screensmart.predict import (Forecaster, fetch_tmdb, fetch_trends, fetch_wikipedia, fetch_youtube, find_trailer,
                                  redact, stage_for, trends_from_csv)
@@ -56,6 +56,7 @@ RATINGS = config.RATINGS
 NEW = "__new__"
 STAGE_LABELS = {"facts": ":material/event_upcoming: 5+ weeks before", "early": ":material/date_range: 1 to 4 weeks before",
                 "final": ":material/today: Day before release"}
+STAGE_PLAIN = {"facts": "5+ weeks before", "early": "1 to 4 weeks before", "final": "Day before release"}
 STAGE_SHORT = {"facts": "5+ weeks before release", "early": "1 to 4 weeks before release",
                "final": "the day before release"}
 STAGE_TEXT = {"facts": "Film facts only: buzz this far out isn't measured yet.",
@@ -1266,7 +1267,7 @@ def driver_chart(r, k: int = 8):
 def slate_row(film, r) -> dict:
     return {"Poster": poster_url(st.session_state.get("f_poster"), "w92"), "Film": film["title"],
             "Release date": film["release_date"].date(), "Distributor": film["distributor"],
-            "Forecast made": STAGE_SHORT[r.stage].capitalize(), "Tier": r.tier, "Probability": float(r.proba[r.tier]),
+            "Forecast made": STAGE_PLAIN[r.stage], "Tier": r.tier, "Probability": float(r.proba[r.tier]),
             "Confidence": r.confidence,
             "Forecast": float(r.point), "Low": float(r.low), "High": float(r.high)}
 
@@ -1442,7 +1443,7 @@ def page_compare():
           </ul></div>""")
         st.page_link(PAGES["forecast"], label="Plan a release", icon=":material/theaters:")
         return
-    df = pd.DataFrame(slate).sort_values(["Release date", "Forecast"], ascending=[True, False]).reset_index(drop=True)
+    df, show, summary = slate_view(slate)  # biggest best guess first
     fig = go.Figure()
     for tier in TIERS:
         q = df[df["Tier"] == tier]
@@ -1454,20 +1455,30 @@ def page_compare():
                              arrayminus=q["Forecast"] - q["Low"], thickness=10, width=0,
                              color=f"rgba({rgb(TIER_COLORS[tier])},0.35)"),
                 customdata=np.stack([q["Low"].map(money), q["High"].map(money), q["Probability"]], axis=-1),
-                hovertemplate="<b>%{y}</b><br>Forecast %{x:$,.0f}<br>Range %{customdata[0]} – %{customdata[1]}"
+                hovertemplate="<b>%{y}</b><br>Best guess %{x:$,.0f}<br>Likely range %{customdata[0]} to %{customdata[1]}"
                               f"<br>{tier} · %{{customdata[2]:.0%}}<extra></extra>"))
     ticks = money_ticks(df["Low"].min(), df["High"].max())
     chart(fig, 90 + 46 * len(df), margin=dict(l=8, r=8, t=34, b=8),
           xaxis=dict(type="log", tickvals=ticks, ticktext=[money(t) for t in ticks], title="Opening weekend"),
           yaxis=dict(autorange="reversed", showgrid=False))
-    show = df.assign(Probability=100 * df["Probability"], Tier=df["Tier"].str.title(),
-                     **{c: df[c].map(money) for c in ("Forecast", "Low", "High")})
+    if summary:
+        line = summary.replace("$", "\\$")  # Markdown would read a pair of $ signs as maths
+        st.markdown(f"**{line}**")
+    # Widths add up to about 1,100 px, so every column fits at 1280 px wide; at 1440 they stretch.
     sel = st.dataframe(show, hide_index=True, width="stretch", on_select="rerun", selection_mode="multi-row",
-                       row_height=64,
-                       column_config={"Poster": st.column_config.ImageColumn("", width=44),
-                                      "Probability": st.column_config.ProgressColumn(format="%.0f%%", min_value=0,
-                                                                                    max_value=100),
-                                      "Low": f"{COV}% low", "High": f"{COV}% high"})
+                       column_config={
+                           "Film": st.column_config.TextColumn(width=170),
+                           "Best guess": st.column_config.TextColumn(width=90),
+                           "Likely range": st.column_config.TextColumn(width=135, help=f"{COV}% range"),
+                           "Size": st.column_config.TextColumn(width=75),
+                           "Chance": st.column_config.ProgressColumn(
+                               format="%.0f%%", min_value=0, max_value=100, width=110,
+                               help="Chance the recommended size is right, from the size model."),
+                           "Confidence": st.column_config.TextColumn(
+                               width=95, help="Confidence in the size, not in the money forecast."),
+                           "Release date": st.column_config.DateColumn(width=100),
+                           "Distributor": st.column_config.TextColumn(width=150),
+                           "Forecast made": st.column_config.TextColumn(width=140)})
     a, b, c = st.columns(3)
     chosen = df.loc[sel.selection.rows, "Film"].tolist()
     if a.button(f"Remove selected ({len(chosen)})", disabled=not chosen, icon=":material/delete:", width="stretch"):
@@ -1476,7 +1487,8 @@ def page_compare():
     if b.button("Clear the slate", icon=":material/clear_all:", width="stretch"):
         st.session_state["slate"] = []
         st.rerun()
-    c.download_button("Download CSV", df.drop(columns="Poster").to_csv(index=False), "screensmart_slate.csv",
+    csv = df.drop(columns="Poster").rename(columns={"Forecast": "Best guess", "Low": f"{COV}% low", "High": f"{COV}% high"})
+    c.download_button("Download CSV", csv.to_csv(index=False), "screensmart_slate.csv",
                       mime="text/csv", icon=":material/download:", width="stretch", on_click="ignore")
 
 
