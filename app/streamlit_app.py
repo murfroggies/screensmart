@@ -1046,9 +1046,10 @@ def hero(r, film, warning: str | None):
         </div>
         <div class="ss-record">{record}</div>
         <div class="ss-sure">
-          <div><div class="ss-eyebrow">How sure</div>
-            <span class="ss-chip" title="Chance this tier is the right one, from the tier model.">{p[r.tier]:.0%} probability</span><span
-              class="ss-chip ss-{r.confidence.lower()}" title="{conf_tip}">{r.confidence} confidence</span>{close}</div>
+          <div><div class="ss-eyebrow" title="How sure the size recommendation is. It is not about the money forecast:
+              for that, read the likely opening range above.">How sure about the size</div>
+            <span class="ss-chip" title="Chance this tier is the right one, from the tier model.">{p[r.tier]:.0%} chance {r.tier} is right</span><span
+              class="ss-chip ss-{r.confidence.lower()}" title="{conf_tip}">{r.confidence} confidence in the size</span>{close}</div>
         </div>
         <div class="ss-pbar">{segs}</div><div class="ss-plegend">{legend}</div>
         {f'<div class="ss-story">{drivers}</div>' if drivers else ''}
@@ -1305,7 +1306,7 @@ td,th{{border-bottom:1px solid #E2DDD3;padding:6px 8px;text-align:left}}.k{{colo
 <p class="k">{film['release_date']:%d %b %Y} · {esc(film['distributor'])} · {esc(', '.join(film['genres']))} ·
 {esc(film['certification'])} · {film['runtime']} min</p>
 <div class="box"><p><span class="tier">{r.tier.upper()}</span> {TIER_RANGE[r.tier]} at peak ·
-{r.proba[r.tier]:.0%} probability · {r.confidence} confidence. Next most likely: {t2} ({p2:.0%}).</p>
+{r.proba[r.tier]:.0%} chance {r.tier} is right · {r.confidence} confidence in the size. Next most likely: {t2} ({p2:.0%}).</p>
 <p><b>Likely opening: {sig_money(r.low)} to {sig_money(r.high)}. Best guess: {sig_money(r.point)}.</b></p>
 <p class="k">Forecast made {STAGE_SHORT[r.stage]}. {STAGE_TEXT[r.stage]} {record}</p>{warning}{actual}</div>
 {missing}

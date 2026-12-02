@@ -1154,3 +1154,12 @@ def test_forecast_page_keeps_to_the_screen_plan_in_plain_words():
         assert f'st.expander("{panel}"' in app, panel
     assert "\u2014" not in app  # no em dashes in what people see
 
+
+
+# ----------------------------------------------------------------------------- trust signals on the forecast page
+def test_size_confidence_is_labelled_as_being_about_the_size():
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    assert ">How sure about the size</div>" in app and ">How sure</div>" not in app
+    assert "chance {r.tier} is right</span>" in app and "confidence in the size</span>" in app
+    assert "probability</span>" not in app  # the bare "97% probability" chip is gone
+    assert 'title="Chance this tier is the right one, from the tier model."' in app and 'title="{conf_tip}"' in app
