@@ -813,7 +813,7 @@ def test_tier_ranges_use_2018_to_2023_and_flag_estimates_outside_them():
     assert tier_check(5e6, "wide", ranges) is None
     msg = tier_check(0.43e6, "wide", ranges)
     assert msg == "A wide release usually opens between $2.9M and $18M. This forecast is $430K"
-    assert "usually opens" in tier_check(50e6, "wide", ranges)
+    assert tier_check(50e6, "wide", ranges) is None  # above the usual wide openings: no bigger size to suggest
 
 
 def test_money_is_rounded_to_two_significant_figures():
@@ -1160,9 +1160,30 @@ def test_forecast_page_keeps_to_the_screen_plan_in_plain_words():
 def test_size_confidence_is_labelled_as_being_about_the_size():
     app = (config.ROOT / "app" / "streamlit_app.py").read_text()
     assert ">How sure about the size</div>" in app and ">How sure</div>" not in app
-    assert "chance {r.tier} is right</span>" in app and "confidence in the size</span>" in app
+    assert "chance {r.tier} is right</span>" in app and ">{conf_text}</span>" in app
     assert "probability</span>" not in app  # the bare "97% probability" chip is gone
-    assert 'title="Chance this tier is the right one, from the tier model."' in app and 'title="{conf_tip}"' in app
+    assert 'title="Chance this tier is the right one, from the tier model."' in app
+    assert 'title="{esc(conf_tip)}"' in app
+
+
+def test_size_chip_says_the_forecasts_disagree_but_keeps_the_probability():
+    from screensmart.advice import CONFIDENCE_TIP, size_confidence_chip
+    ranges = {"limited": (11e3, 620e3), "standard": (210e3, 6.9e6), "wide": (5.4e6, 72e6)}
+    # tier_check fires: 90% wide, but the best guess ($740K) fits a smaller release
+    assert size_confidence_chip(0.9, "wide", 740e3, ranges, "Low") == (
+        "Low confidence: size and money forecast disagree",
+        "The size model alone gives 90%, but the best guess fits a smaller release, so treat the size as uncertain.")
+    assert "larger release" in size_confidence_chip(0.6, "standard", 9e6, ranges, "Low")[1]
+    # past the end of the scale there is no other size to point to, so today's chip stays (Inside Out 2: $104M)
+    assert size_confidence_chip(0.99, "wide", 104e6, ranges, "High")[0] == "High confidence in the size"
+    assert size_confidence_chip(0.99, "limited", 9e3, ranges, "High")[0] == "High confidence in the size"
+    assert size_confidence_chip(0.6, "limited", 2e6, ranges, "Medium")[0].startswith("Low confidence: size and")
+    # no warning: today's chip, unchanged (Dune: $70M, 97% wide)
+    assert size_confidence_chip(0.97, "wide", 70e6, ranges, "High") == ("High confidence in the size", CONFIDENCE_TIP)
+    assert size_confidence_chip(0.55, "standard", 1e6, ranges, "Medium")[0] == "Medium confidence in the size"
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    assert "size_confidence_chip(p[r.tier], r.tier, r.point, tier_ranges(ds), r.confidence)" in app
+    assert "{p[r.tier]:.0%} chance {r.tier} is right" in app  # the real probability is still shown
 
 
 def test_size_and_money_disagreement_says_what_to_do():
@@ -1223,3 +1244,4 @@ def test_timing_text_explains_the_stage_and_says_when_the_next_one_is_ready():
     assert stage_for(rd, "2026-11-05") == "facts" and stage_for(rd, "2026-11-06") == "early"
     assert stage_availability("early", rd, "2026-12-03") == "The day-before forecast is available now."
     assert stage_availability("final", rd, "2026-12-02") == "" and stage_availability("early", rd, "2026-12-05") == ""
+

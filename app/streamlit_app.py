@@ -35,8 +35,8 @@ from screensmart.features import distributor_key
 from screensmart.acquire.sources import tmdb_client, tmdb_details, trends_explore_url
 from screensmart.autofill import autofill_film, search_films, upcoming_films
 from screensmart.credits import CLOSING, CREDITS, TMDB_URL, TRENDS_LINE, TRENDS_URL
-from screensmart.advice import (group_drivers, sig_money, size_disagreement, slate_view, stage_availability,
-                                tier_opening_ranges, weekend_gap_note)
+from screensmart.advice import (group_drivers, sig_money, size_confidence_chip, size_disagreement, slate_view,
+                                stage_availability, tier_opening_ranges, weekend_gap_note)
 from screensmart.predict import (Forecaster, fetch_tmdb, fetch_trends, fetch_wikipedia, fetch_youtube, find_trailer,
                                  redact, stage_for, trends_from_csv)
 
@@ -1034,8 +1034,7 @@ def hero(r, film, warning: str | None):
              if upcoming and r.stage != "final" else "")
     warn = (f'<div class="ss-warn" role="note"><b>Check this recommendation.</b> {esc(warning)}</div>'
             if warning else "")
-    conf_tip = ("Low because the size model and the money forecast disagree." if warning else
-                "High: at least 75% likely. Medium: 50 to 75%. Low: under 50%.")
+    conf_text, conf_tip = size_confidence_chip(p[r.tier], r.tier, r.point, tier_ranges(ds), r.confidence)
     path = st.session_state.get("f_poster")
     art = (f'<img src="{poster_url(path)}" alt="{esc(film["title"])} poster">' if path else
            f'<div class="ss-noposter"><div>{icon("clapper", 28)}</div></div>')
@@ -1060,7 +1059,7 @@ def hero(r, film, warning: str | None):
           <div><div class="ss-eyebrow" title="How sure the size recommendation is. It is not about the money forecast:
               for that, read the likely opening range above.">How sure about the size</div>
             <span class="ss-chip" title="Chance this tier is the right one, from the tier model.">{p[r.tier]:.0%} chance {r.tier} is right</span><span
-              class="ss-chip ss-{r.confidence.lower()}" title="{conf_tip}">{r.confidence} confidence in the size</span>{close}</div>
+              class="ss-chip ss-{r.confidence.lower()}" title="{esc(conf_tip)}">{conf_text}</span>{close}</div>
         </div>
         <div class="ss-pbar">{segs}</div><div class="ss-plegend">{legend}</div>
         {f'<div class="ss-story">{drivers}</div>' if drivers else ''}
@@ -1301,6 +1300,7 @@ def summary_html(film, r, ex) -> str:
     record = (f"On 2024 films, the best guess for forecasts made {STAGE_SHORT[r.stage]} was between half and "
               f"double the real opening {r.test['within_2x_%']:.0f}% of the time." if "within_2x_%" in r.test else "")
     check = size_disagreement(r.point, r.tier, tier_ranges(ds), t2, p2)
+    conf_text = size_confidence_chip(r.proba[r.tier], r.tier, r.point, tier_ranges(ds), r.confidence)[0]
     warning = f"<p><b>Check this recommendation.</b> {esc(check)}</p>" if check else ""
     missing = ("<h3>Missing details</h3><ul>" + "".join(f"<li>{esc(x['text'])}</li>" for x in r.missing) + "</ul>"
                if getattr(r, "missing", None) else "")
@@ -1317,7 +1317,7 @@ td,th{{border-bottom:1px solid #E2DDD3;padding:6px 8px;text-align:left}}.k{{colo
 <p class="k">{film['release_date']:%d %b %Y} · {esc(film['distributor'])} · {esc(', '.join(film['genres']))} ·
 {esc(film['certification'])} · {film['runtime']} min</p>
 <div class="box"><p><span class="tier">{r.tier.upper()}</span> {TIER_RANGE[r.tier]} at peak ·
-{r.proba[r.tier]:.0%} chance {r.tier} is right · {r.confidence} confidence in the size. Next most likely: {t2} ({p2:.0%}).</p>
+{r.proba[r.tier]:.0%} chance {r.tier} is right · {conf_text}. Next most likely: {t2} ({p2:.0%}).</p>
 <p><b>Likely opening: {sig_money(r.low)} to {sig_money(r.high)}. Best guess: {sig_money(r.point)}.</b></p>
 <p class="k">Forecast made {STAGE_SHORT[r.stage]}. {STAGE_TEXT[r.stage]} {record}</p>{warning}{actual}</div>
 {missing}

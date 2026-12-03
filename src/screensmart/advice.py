@@ -53,11 +53,13 @@ def weekend_gap_note(best: float, chosen: float) -> str | None:
 
 
 def tier_check(point: float, tier: str, ranges: dict) -> str | None:
-    """None when the central estimate sits in the tier's usual range, else a plain warning."""
+    """None when the central estimate sits in the tier's usual range, else a plain warning. Only when it points to
+    another size: a wide film forecast above the usual wide openings, or a limited one below the usual limited
+    openings, has no other size to point to, so it isn't flagged."""
     if tier not in ranges:
         return None
     lo, hi = ranges[tier]
-    if lo <= point <= hi:
+    if lo <= point <= hi or (point > hi and tier == "wide") or (point < lo and tier == "limited"):
         return None
     a = "An" if tier[0] in "aeiou" else "A"
     return (f"{a} {tier} release usually opens between {sig_money(lo)} and {sig_money(hi)}. "
@@ -75,6 +77,21 @@ def size_disagreement(point: float, tier: str, ranges: dict, next_tier: str, nex
             f"to {sig_money(hi)}, but this forecast is {sig_money(point)}. Before booking, add any missing details, "
             f"open Similar past films under More detail, and consider the next most likely size "
             f"({next_tier}, {next_p:.0%} likely).")
+
+
+CONFIDENCE_TIP = "High: at least 75% likely. Medium: 50 to 75%. Low: under 50%."
+
+
+def size_confidence_chip(p_tier: float, tier: str, point: float, ranges: dict, confidence: str) -> tuple[str, str]:
+    """(text, tooltip) for the confidence chip next to "<p> chance <tier> is right". The probability itself is never
+    changed. When the best guess doesn't fit the recommended size (the same test as tier_check), the chip says the
+    two forecasts disagree, so it can't read as a confident 90% next to a contradicting best guess."""
+    if tier_check(point, tier, ranges) is None:
+        return f"{confidence} confidence in the size", CONFIDENCE_TIP
+    side = "smaller" if point < ranges[tier][0] else "larger"
+    return ("Low confidence: size and money forecast disagree",
+            f"The size model alone gives {p_tier:.0%}, but the best guess fits a {side} release, so treat the size "
+            f"as uncertain.")
 
 
 def stage_availability(stage: str, release_date, today) -> str:
