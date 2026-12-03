@@ -72,6 +72,16 @@ MODEL_NAMES = {"historical_lookup": "Lookup baseline", "ridge": "Ridge", "lasso"
 FEATURE_SETS = {"facts": "Film facts only", "facts+wikipedia": "+ Wikipedia", "facts+trends": "+ Google Trends",
                 "facts+youtube": "+ YouTube", "facts+reddit": "+ Reddit", "all": "+ all buzz signals",
                 "facts+critic": "+ critic scores", "all+critic": "+ all buzz + critic scores"}
+# One plain line per model, shown on hover in "Models compared". The chosen model makes the forecasts; the rest
+# are there for comparison.
+MODEL_PLAIN = {"historical_lookup": "Averages the openings of similar past films. The starting point to beat.",
+               "ridge": "A simpler straight-line model, used for comparison.",
+               "lasso": "A simpler straight-line model that drops weak inputs, used for comparison.",
+               "random_forest": "Many decision trees averaged together.",
+               "lightgbm": "Decision trees built one after another, each fixing the last one's mistakes.",
+               "xgboost": "Decision trees built one after another, like LightGBM.",
+               "catboost": "Decision trees built one after another, like LightGBM.",
+               "mlp": "A small neural network."}
 
 # Lucide icons (ISC licence), drawn inline so they take the text colour.
 ICON = {
@@ -1503,25 +1513,49 @@ def page_compare():
 
 
 # ----------------------------------------------------------------------------- accuracy page
+def metric_card(col, label: str, value: str, delta: str | None = None, *, note: str, help: str, **kw):
+    """A score card with one plain-English line under it. The technical name stays in the tooltip."""
+    with col:
+        st.metric(label, value, delta, border=True, help=help, **kw)
+        st.caption(note)
+
+
+def chart_title(title: str, note: str, help: str | None = None):
+    """A chart heading with one plain-English line under it."""
+    st.markdown(f"##### {title}", help=help)
+    st.caption(note)
+
+
+def figure_block(name: str, title: str, note: str, tech: str):
+    if (paths.figures / name).exists():
+        st.markdown(f"**{title}**", help=tech)
+        st.caption(note)
+        show_figure(paths, name)
+
+
 def page_performance():
     page_title(f"Accuracy · {m['n_test']} films from 2024")
     s1, base, iv, t = m["stage1"]["test"], m["stage1"]["baseline_test"], m["stage1"]["interval"], m["stage2"]["test"]
     st.markdown("#### Opening-weekend forecast")
     a, b, c, d = st.columns(4)
-    a.metric("Within 2× of the actual", f"{s1['within_2x_%']:.0f}%", f"{s1['within_2x_%'] - base['within_2x_%']:+.0f} pts vs baseline",
-             border=True, help="Forecast between half and double the real opening. The baseline averages similar "
-                               "past films.")
-    b.metric("Variation explained", f"{s1['R2_log']:.2f}", f"{s1['R2_log'] - base['R2_log']:+.2f} vs baseline",
-             border=True, help="Share of the film-to-film differences in opening that the forecast accounts for. "
-                               "1 is perfect. Technical name: R² on the log scale.")
-    c.metric("Typical error", f"{s1['MdAPE_%']:.0f}%", f"{s1['MdAPE_%'] - base['MdAPE_%']:+.0f} pts vs baseline",
-             delta_color="inverse", border=True,
-             help="Half the films were forecast closer than this, half further off. Technical name: median absolute "
-                  "percentage error (MdAPE).")
-    d.metric(f"Openings inside the {COV}% range", f"{iv['coverage_%']:.0f}%", f"target {iv['nominal_%']:.0f}%",
-             delta_color="off", delta_arrow="off", border=True,
-             help=f"How often the real opening fell inside the range. A typical range's high end is about "
-                  f"{iv['median_width_ratio']:.0f}x its low end. Technical name: interval coverage.")
+    metric_card(a, "Within 2× of the actual", f"{s1['within_2x_%']:.0f}%",
+                f"{s1['within_2x_%'] - base['within_2x_%']:+.0f} pts vs baseline",
+                note="How often the best guess was between half and double the real opening.",
+                help="The baseline averages the openings of similar past films.")
+    metric_card(b, "Variation explained", f"{100 * s1['R2_log']:.0f}%",
+                f"{100 * (s1['R2_log'] - base['R2_log']):+.0f} pts vs baseline",
+                note="How much of the difference between films' openings the forecast accounts for (100% would be "
+                     "perfect).",
+                help=f"Technical name: R² on the log scale, {s1['R2_log']:.2f} (baseline {base['R2_log']:.2f}).")
+    metric_card(c, "Typical error", f"{s1['MdAPE_%']:.0f}%", f"{s1['MdAPE_%'] - base['MdAPE_%']:+.0f} pts vs baseline",
+                delta_color="inverse",
+                note="Half the films were forecast closer than this, half further off.",
+                help="Technical name: median absolute percentage error (MdAPE).")
+    metric_card(d, f"Openings inside the {COV}% range", f"{iv['coverage_%']:.0f}%", f"target {iv['nominal_%']:.0f}%",
+                delta_color="off", delta_arrow="off",
+                note=f"How often the real opening fell inside the likely range. The aim is {iv['nominal_%']:.0f}%.",
+                help=f"A typical range's high end is about {iv['median_width_ratio']:.0f}x its low end. Technical "
+                     f"name: interval coverage.")
 
     stages = read_report(paths, "early_forecast.csv")
     if stages is not None:
@@ -1530,7 +1564,9 @@ def page_performance():
     p = read_report(paths, "test_predictions.csv")
     left, right = st.columns([1.25, 1], gap="large")
     with left:
-        st.markdown("##### Forecast vs what happened")
+        chart_title("Forecast vs what happened",
+                    "Each dot is a 2024 film. Dots on the solid line were forecast exactly. The dotted lines mark half "
+                    "and double the real opening.")
         if p is None:
             missing_report("train")
         else:
@@ -1555,16 +1591,23 @@ def page_performance():
             chart(fig, 430, margin=dict(l=8, r=8, t=34, b=8), xaxis=dict(title="Actual opening", **axis),
                   yaxis=dict(title="Forecast", range=[math.log10(lo), math.log10(hi)], **axis))
     with right:
-        st.markdown("##### Models compared")
+        best = m["stage1"]["best_model"]
+        chart_title("Models compared",
+                    f"The highlighted model, {model_name(best)}, makes the forecasts. Ridge and Lasso are simpler "
+                    f"models used for comparison, and the others are alternatives that weren't chosen. Shorter bars "
+                    f"mean smaller errors. Hover a bar for what each model is.",
+                    help="Bars: error on 2023 films, used to choose the model. Marks: error on 2024 films. Technical "
+                         "name: RMSE of log opening.")
         s1t = read_report(paths, "stage1_models.csv")
         if s1t is not None:
             s1t = s1t.sort_values("val_RMSE_log", ascending=False)
-            best = m["stage1"]["best_model"]
             fig = go.Figure()
             fig.add_trace(go.Bar(y=[model_name(x) for x in s1t["model"]], x=s1t["val_RMSE_log"], orientation="h",
                                  name="2023 validation",
                                  marker_color=[TEAL if x == best else "rgba(128,128,128,0.45)" for x in s1t["model"]],
-                                 hovertemplate="%{y}: %{x:.2f} log RMSE<extra>2023</extra>"))
+                                 customdata=[("Makes the forecasts. " if x == best else "") + MODEL_PLAIN.get(x, "")
+                                             for x in s1t["model"]],
+                                 hovertemplate="<b>%{y}</b>: %{x:.2f} log RMSE<br>%{customdata}<extra>2023</extra>"))
             fig.add_trace(go.Scatter(y=[model_name(x) for x in s1t["model"]], x=s1t["test_RMSE_log"], mode="markers",
                                      name="2024 test", marker=dict(symbol="line-ns-open", size=16, color=AMBER,
                                                                           line=dict(width=3)),
@@ -1573,19 +1616,26 @@ def page_performance():
 
     st.markdown("#### Screen-tier recommendation")
     a, b, c, d = st.columns(4)
-    a.metric("Right tier", f"{t['accuracy']:.0%}", border=True, help="Share of 2024 films given their actual tier.")
-    b.metric("Right or next-door tier", f"{t['one_away_accuracy']:.0%}", border=True,
-             help="Actual tier, or the one next to it. Limited vs wide mix-ups are rare.")
-    c.metric("Balanced tier score", f"{t['macro_F1']:.2f}", border=True,
-             help="Averages the three tiers so the small limited tier counts as much as the others. 1 is perfect. "
-                  "Technical name: macro-F1.")
-    d.metric("Stated chances are off by", f"{100 * t['ECE']:.1f} points", "on average", delta_color="off",
-             delta_arrow="off", border=True,
-             help=f"When the tier model says, for example, 70%, how far the real hit rate sits from 70%, averaged over "
-                  f"2024 films. 0 is perfect. Technical name: expected calibration error (ECE) = {t['ECE']:.3f}.")
+    metric_card(a, "Right tier", f"{t['accuracy']:.0%}",
+                note="How often the recommended size matched the real release.",
+                help="Share of 2024 films given their actual tier. Technical name: accuracy.")
+    metric_card(b, "Right or next-door tier", f"{t['one_away_accuracy']:.0%}",
+                note="The right size, or one step away. Limited vs wide mix-ups are rare.",
+                help="Technical name: one-away accuracy.")
+    metric_card(c, "Balanced tier score", f"{t['macro_F1']:.2f}",
+                note="Release-size accuracy, with limited, standard and wide counted equally.",
+                help="So the small limited tier counts as much as the others. 1 is perfect. Technical name: macro-F1.")
+    metric_card(d, "Stated chances are off by", f"{100 * t['ECE']:.1f} points", "on average", delta_color="off",
+                delta_arrow="off",
+                note="How far the size model's stated chances sit from how often it was right.",
+                help=f"When the tier model says, for example, 70%, how far the real hit rate sits from 70%, averaged "
+                     f"over 2024 films. 0 is perfect. Technical name: expected calibration error (ECE) = "
+                     f"{t['ECE']:.3f}.")
     left, right = st.columns(2, gap="large")
     with left:
-        st.markdown("##### Recommended vs actual tier")
+        chart_title("Recommended vs actual tier",
+                    "Each box counts 2024 films. The boxes from top left to bottom right are the right calls.",
+                    help="Technical name: confusion matrix.")
         cm = np.array(t["confusion_matrix"])
         fig = go.Figure(go.Heatmap(z=cm, x=[x.title() for x in TIERS], y=[x.title() for x in TIERS], text=cm,
                                    texttemplate="%{text}", textfont=dict(size=17, color="#FFFFFF"),
@@ -1594,7 +1644,9 @@ def page_performance():
         chart(fig, 330, xaxis=dict(title="Recommended", side="top", showgrid=False),
               yaxis=dict(title="Actual", autorange="reversed", showgrid=False), margin=dict(l=8, r=8, t=50, b=8))
     with right:
-        st.markdown("##### Stated vs actual probability")
+        chart_title("Stated vs actual probability",
+                    "When the model said, say, 70%, was it right about 70% of the time? Points near the dotted line "
+                    "mean yes.", help="Technical name: reliability diagram (calibration curve).")
         rel = read_report(paths, "stage2_reliability.csv")
         if rel is not None:
             fig = go.Figure()
@@ -1609,7 +1661,9 @@ def page_performance():
 
     genre = read_report(paths, "genre_breakdown.csv")
     if genre is not None:
-        st.markdown("##### Results by genre")
+        chart_title("Results by genre", "Typical forecast error for each genre. Shorter bars are better.",
+                    help="Median absolute percentage error (MdAPE) per genre. Hover for the range hit rate and tier "
+                         "accuracy.")
         g = genre.sort_values("MdAPE_%")
         fig = go.Figure(go.Bar(x=g["genre"], y=g["MdAPE_%"], marker_color=BLUE, customdata=np.stack(
             [g["n"], g["interval_coverage_%"], g["tier_accuracy"]], axis=-1),
@@ -1618,6 +1672,8 @@ def page_performance():
         chart(fig, 300, yaxis=dict(title="Typical error (median %)", ticksuffix="%"))
 
     with st.expander("Full results tables"):
+        st.caption("Every score, with its technical column name. Models other than the one making the forecasts "
+                   "are simpler models used for comparison. RMSE_log is the error on a log scale: lower is better.")
         if s1t is not None:
             st.markdown("**Opening-weekend models**")
             st.dataframe(s1t.sort_values("val_RMSE_log").style.format(precision=3), hide_index=True, width="stretch")
@@ -1637,14 +1693,22 @@ def page_performance():
         if genre is not None:
             st.markdown("**By genre**")
             st.dataframe(genre.style.format(precision=2), hide_index=True, width="stretch")
-    with st.expander("Feature importance, SHAP and tier boundaries"):
+    with st.expander("Which inputs matter most, and where the sizes split"):
         a, b = st.columns(2)
         with a:
-            show_figure(paths, "stage1_importance.png")
-            show_figure(paths, "stage2_importance.png")
+            figure_block("stage1_importance.png", "Opening-weekend forecast",
+                         "Which inputs moved the opening forecasts most.",
+                         "Technical name: mean absolute SHAP value, on log opening.")
+            figure_block("stage2_importance.png", "Size recommendation",
+                         "How much worse the size model does when each input is scrambled.",
+                         "Technical name: permutation importance, drop in macro-F1.")
         with b:
-            show_figure(paths, "stage2_shap.png")
-            show_figure(paths, "peak_theaters.png")
+            figure_block("stage2_shap.png", "Size recommendation, input by input",
+                         "Which inputs moved the forecasts most.",
+                         "Technical name: mean absolute SHAP value, change in tier probability, on 2023 films.")
+            figure_block("peak_theaters.png", "Where the sizes split",
+                         "How many theaters past films reached at their peak, with the 600 and 2,500 lines that set the sizes.",
+                         "Peak theater count, 2018 to 2023 films, log scale.")
 
 
 STAGE_ROWS = {"Facts only (retrained)": "facts", "Month out, early model (facts + early buzz)": "early",
@@ -1654,8 +1718,10 @@ STAGE_ROWS = {"Facts only (retrained)": "facts", "Month out, early model (facts 
 def horizon_chart(t: pd.DataFrame):
     t = t[t["forecast"].isin(STAGE_ROWS)].assign(stage=lambda d: d["forecast"].map(STAGE_ROWS))
     t = t.set_index("stage").reindex([k for k in ("facts", "early", "final") if k in set(t["stage"])])
-    st.markdown("##### As release nears", help="The same 2024 films, forecast at each point with only what was known "
-                                                "by then. Each point has its own model.")
+    chart_title("As release nears", "How the forecast does when it is made 5+ weeks, 1 to 4 weeks, or a day before "
+                                    "release.",
+                help="The same 2024 films, forecast at each point with only what was known by then. Each point has "
+                     "its own model.")
     left, right = st.columns([1.25, 1], gap="large")
     with left:
         fig = go.Figure()
@@ -1703,7 +1769,8 @@ def page_buzz():
              delta_arrow="off", border=True,
              help=f"Range of plausible changes in error from adding buzz, from resampling the 2024 films. Technical "
                   f"name: paired bootstrap 95% confidence interval for the change in log RMSE, {lo:+.2f} to {hi:+.2f}.")
-    st.markdown(f"##### Error by signal set ({model_name(model)} and Ridge)")
+    st.markdown(f"##### Error by signal set ({model_name(model)} and Ridge)",
+                help="Ridge is a simpler straight-line model, used for comparison.")
     order = [f for f in FEATURE_SETS if f in set(bt["feature_set"]) and "critic" not in f]
     fig = go.Figure()
     for name, color in (("ridge", GREY), (model, TEAL)):

@@ -1245,3 +1245,23 @@ def test_timing_text_explains_the_stage_and_says_when_the_next_one_is_ready():
     assert stage_availability("early", rd, "2026-12-03") == "The day-before forecast is available now."
     assert stage_availability("final", rd, "2026-12-02") == "" and stage_availability("early", rd, "2026-12-05") == ""
 
+
+# ----------------------------------------------------------------------------- accuracy page wording
+def test_accuracy_page_puts_a_plain_line_under_each_score_and_chart():
+    app = (config.ROOT / "app" / "streamlit_app.py").read_text()
+    page = app[app.index("def page_performance():"):app.index("STAGE_ROWS = {")]
+    for line in ('note="How much of the difference between films\' openings the forecast accounts for (100% would '
+                 'be "\n                     "perfect).",',
+                 'note="Release-size accuracy, with limited, standard and wide counted equally.",',
+                 '"Which inputs moved the forecasts most.",',
+                 'Ridge and Lasso are simpler "\n                    f"models used for comparison'):
+        assert line in page, line
+    # every score card and chart heading carries its plain line; the technical names move to the tooltips
+    assert "st.metric(" not in page and page.count("metric_card(") == 8 and page.count("note=") == 8
+    assert 'st.markdown("##### ' not in page and page.count("chart_title(") == 5
+    assert 'chart_title("As release nears"' in app
+    for tech in ("R² on the log scale", "macro-F1", "MdAPE", "confusion matrix", "reliability diagram", "SHAP"):
+        assert f"Technical name: {tech}" in page or tech in page, tech
+    assert "Feature importance, SHAP" not in app  # no jargon in the expander's title
+    assert {"ridge", "lasso"} <= set(app[app.index("MODEL_PLAIN = {"):app.index("# Lucide icons")].split('"'))
+    assert "—" not in app
