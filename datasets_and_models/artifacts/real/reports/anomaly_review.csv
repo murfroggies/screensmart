@@ -1,0 +1,482 @@
+film_id,title,release_date,opening_gross,opening_theaters,peak_theaters,runtime,reasons,default_action,decision
+toy-story-2-2000,Toy Story 2,2000-01-01,9008203.0,3102.0,3102.0,92.0,opening_incomplete,remove,remove
+any-given-sunday-2000,Any Given Sunday,2000-01-01,10104000.0,2505.0,2505.0,163.0,opening_incomplete,remove,remove
+bicentennial-man-2000,Bicentennial Man,2000-01-01,6225000.0,2767.0,2767.0,131.0,opening_incomplete,remove,remove
+stuart-little-2000,Stuart Little,2000-01-01,12069000.0,2900.0,3151.0,84.0,opening_incomplete,remove,remove
+man-on-the-moon-2000,Man on the Moon,2000-01-01,4625775.0,2079.0,2079.0,118.0,opening_incomplete,remove,remove
+green-mile-2000,The Green Mile,2000-01-01,9720000.0,2875.0,2875.0,189.0,opening_incomplete,remove,remove
+galaxy-quest-2000,Galaxy Quest,2000-01-01,7393120.0,2442.0,2450.0,102.0,opening_incomplete,remove,remove
+anna-and-the-king-2000,Anna and the King,2000-01-01,4218000.0,2129.0,2129.0,148.0,opening_incomplete,remove,remove
+talented-mr-ripley-2000,The Talented Mr. Ripley,2000-01-01,10200000.0,2309.0,2369.0,140.0,opening_incomplete,remove,remove
+american-beauty-2000,American Beauty,2000-01-02,189000.0,293.0,1990.0,122.0,isolation_forest,keep (review),keep
+emperor-s-new-groove-2000,The Emperor's New Groove,2000-12-24,1625000.0,2887.0,2887.0,78.0,opening_incomplete,remove,remove
+moulin-rouge-2001,Moulin Rouge!,2001-05-18,167540.0,2.0,2283.0,128.0,isolation_forest,keep (review),keep
+state-property-2002,State Property,2002-01-20,103726.0,61.0,61.0,88.0,thin_record,remove,remove
+e-t-the-extra-terrestrial20th-anniversary-2002,E.T. the Extra-Terrestrial20th Anniversary,2002-03-22,14223110.0,3007.0,3007.0,,event_title,remove,remove
+my-big-fat-greek-wedding-2002,My Big Fat Greek Wedding,2002-05-16,1136000.0,275.0,2016.0,95.0,isolation_forest,keep (review),keep
+chicago-2002,Chicago,2002-12-27,2074929.0,77.0,2701.0,113.0,isolation_forest,keep (review),keep
+talk-to-her2002-re-release-2003,Talk to Her2002 Re-release,2003-03-28,273000.0,210.0,210.0,,event_title,remove,remove
+winged-migration2003-re-release-2003,Winged Migration2003 Re-release,2003-04-18,33127.0,1.0,70.0,,event_title,remove,remove
+l-auberge-espagnole2003-re-release-2003,L'auberge espagnole2003 Re-release,2003-05-16,59315.0,11.0,100.0,,event_title,remove,remove
+magdalene-sisters2003-re-release-2003,The Magdalene Sisters2003 Re-release,2003-08-22,347000.0,61.0,295.0,,event_title,remove,remove
+mambo-italiano2003-re-release-2003,Mambo Italiano2003 Re-release,2003-09-19,734000.0,178.0,183.0,,event_title,remove,remove
+brother-bear-2003,Brother Bear,2003-10-24,291940.0,2.0,3030.0,85.0,isolation_forest,keep (review),keep
+sylvia-2003,Sylvia,2003-10-26,47680.0,32.0,32.0,109.0,thin_record,remove,remove
+lord-of-the-rings-the-two-towers2003-re-release-2003,The Lord of the Rings: The Two Towers2003 Re-release,2003-12-12,727600.0,126.0,126.0,,event_title,remove,remove
+taxi2004-re-release-2004,Taxi2004 Re-release,2004-10-06,12029832.0,3001.0,3001.0,,event_title,remove,remove
+darkness-2004,Darkness,2004-12-25,6163000.0,1700.0,1718.0,103.0,opening_incomplete,remove,remove
+fat-albert-2004,Fat Albert,2004-12-25,10021510.0,2674.0,2744.0,93.0,opening_incomplete,remove,remove
+dark-water2005-re-release-2005,Dark Water2005 Re-release,2005-07-08,9939251.0,2657.0,2657.0,,event_title,remove,remove
+kids-in-america-2005,Kids in America,2005-10-21,150000.0,701.0,701.0,91.0,"opening_incomplete,thin_record",remove,remove
+wolf-creek-2005,Wolf Creek,2005-12-25,2805754.0,1749.0,1761.0,99.0,opening_incomplete,remove,remove
+rumor-has-it-2005,Rumor Has It...,2005-12-25,3473155.0,2815.0,2815.0,97.0,opening_incomplete,remove,remove
+new-world2005-re-release-2006,The New World2005 Re-release,2006-01-20,4030000.0,811.0,811.0,,event_title,remove,remove
+night-watch2005-re-release-2006,Night Watch2005 Re-release,2006-02-17,86985.0,3.0,158.0,,event_title,remove,remove
+water2006-re-release-2006,Water2006 Re-release,2006-04-28,56280.0,5.0,91.0,,event_title,remove,remove
+dreamgirls-2006,Dreamgirls,2006-12-15,378950.0,3.0,2797.0,130.0,isolation_forest,keep (review),keep
+miss-potter-2006,Miss Potter,2006-12-29,9653.0,2.0,102.0,92.0,isolation_forest,keep (review),keep
+day-watch2007-re-release-2007,Day Watch2007 Re-release,2007-06-01,46730.0,5.0,64.0,,event_title,remove,remove
+polar-express2007-imax-release-2007,The Polar Express2007 IMAX Release,2007-10-05,1968.0,2.0,32.0,,isolation_forest,keep (review),keep
+bella-2007,Bella,2007-10-26,1328448.0,165.0,457.0,4.0,runtime,remove,remove
+juno-2007,Juno,2007-12-05,413869.0,7.0,2534.0,96.0,isolation_forest,keep (review),keep
+hannah-montana-and-miley-cyrus-best-of-both-worlds-concert-2008,Hannah Montana and Miley Cyrus: Best of Both Worlds Concert,2008-02-01,31117834.0,683.0,687.0,,event_title,remove,remove
+jonas-brothers-the-3d-concert-experience-2009,Jonas Brothers: The 3D Concert Experience,2009-02-27,12510374.0,1271.0,1276.0,,event_title,remove,remove
+paranormal-activity-2009,Paranormal Activity,2009-09-25,77873.0,12.0,2712.0,86.0,isolation_forest,keep (review),keep
+toy-story2009-re-release-2009,Toy Story2009 Re-release,2009-10-02,12491789.0,1745.0,1752.0,,event_title,remove,remove
+princess-and-the-frog-2009,The Princess and the Frog,2009-11-25,786190.0,2.0,3475.0,98.0,isolation_forest,keep (review),keep
+father-2009,Father,2009-12-04,199228.0,67.0,67.0,17.0,runtime,remove,remove
+young-victoria-2009,The Young Victoria,2009-12-18,106952.0,20.0,476.0,105.0,opening_incomplete,remove,remove
+perfect-game-2010,The Perfect Game,2010-04-16,353000.0,417.0,417.0,118.0,opening_incomplete,remove,remove
+splice2010-re-release-2010,Splice2010 Re-release,2010-06-04,7385277.0,2450.0,2450.0,,event_title,remove,remove
+knight-and-day2010-re-release-2010,Knight and Day2010 Re-release,2010-06-23,20139985.0,3098.0,3104.0,,event_title,remove,remove
+girl-who-played-with-fire-2010,The Girl Who Played with Fire,2010-07-09,554000.0,85.0,85.0,129.0,"opening_incomplete,thin_record",remove,remove
+standing-ovation-2010,Standing Ovation,2010-07-16,265000.0,623.0,623.0,107.0,"opening_incomplete,thin_record",remove,remove
+conviction2010-re-release-2010,Conviction2010 Re-release,2010-10-15,102351.0,11.0,672.0,,event_title,remove,remove
+king-s-speech-2010,The King's Speech,2010-11-26,355450.0,4.0,2584.0,118.0,isolation_forest,keep (review),keep
+fighter-2010,The Fighter,2010-12-10,300010.0,4.0,2534.0,116.0,isolation_forest,keep (review),keep
+gulliver-s-travels-2010,Gulliver's Travels,2010-12-25,6307691.0,2546.0,3089.0,85.0,opening_incomplete,remove,remove
+it-s-not-you-it-s-me-2011,"It's Not You, It's Me",2011-04-08,588938.0,226.0,226.0,0.0,runtime,remove,remove
+hesher-2011,Hesher,2011-05-13,36000.0,42.0,42.0,106.0,"opening_incomplete,thin_record",remove,remove
+glee-the-3d-concert-movie-2011,Glee: The 3D Concert Movie,2011-08-12,5961231.0,2040.0,2040.0,,event_title,remove,remove
+footloose2011-re-release-2011,Footloose2011 Re-release,2011-10-14,15556113.0,3549.0,3555.0,,event_title,remove,remove
+war-horse-2011,War Horse,2011-12-25,7515402.0,2376.0,2856.0,146.0,opening_incomplete,remove,remove
+darkest-hour-2011,The Darkest Hour,2011-12-25,2993519.0,2324.0,2327.0,89.0,opening_incomplete,remove,remove
+october-baby2012-re-release-2012,October Baby2012 Re-release,2012-03-23,1697000.0,390.0,390.0,,event_title,remove,remove
+bully2012-re-release-2012,Bully2012 Re-release,2012-04-13,535433.0,158.0,263.0,,event_title,remove,remove
+toys-in-the-attic2012-re-release-2012,Toys in the Attic2012 Re-release,2012-09-07,19913.0,27.0,27.0,,event_title,remove,remove
+war-of-the-buttons-2012,War of the Buttons,2012-10-12,4737.0,5.0,35.0,109.0,isolation_forest,keep (review),keep
+lincoln-2012,Lincoln,2012-11-09,944308.0,11.0,2293.0,150.0,isolation_forest,keep (review),keep
+jurassic-park2013-re-release-2013,Jurassic Park2013 Re-release,2013-04-05,18620145.0,2771.0,2778.0,,event_title,remove,remove
+blue-jasmine-2013,Blue Jasmine,2013-08-23,1162000.0,1283.0,1283.0,99.0,opening_incomplete,remove,remove
+frozen-2013,Frozen,2013-11-22,243390.0,1.0,3742.0,102.0,isolation_forest,keep (review),keep
+american-hustle-2013,American Hustle,2013-12-13,740455.0,6.0,2629.0,138.0,isolation_forest,keep (review),keep
+lone-survivor-2013,Lone Survivor,2013-12-25,90872.0,2.0,3285.0,121.0,isolation_forest,keep (review),keep
+adventurer-the-curse-of-the-midas-box-2014,The Adventurer: The Curse of the Midas Box,2014-01-10,4756.0,82.0,82.0,99.0,isolation_forest,keep (review),keep
+cesar-chavez2014-re-release-2014,Cesar Chavez2014 Re-release,2014-03-28,2861528.0,664.0,664.0,,event_title,remove,remove
+island-of-lemurs-madagascar-2014,Island of Lemurs: Madagascar,2014-03-31,188307.0,37.0,302.0,39.0,runtime,remove,remove
+frankie-and-alice2014-re-release-2014,Frankie & Alice2014 Re-release,2014-04-04,350647.0,171.0,171.0,,event_title,remove,remove
+cuban-fury2014-re-release-2014,Cuban Fury2014 Re-release,2014-04-11,57105.0,79.0,79.0,,event_title,remove,remove
+grand-seduction-2014,The Grand Seduction,2014-05-23,41433.0,8.0,124.0,112.0,opening_incomplete,remove,remove
+ghostbusters30th-anniversary-release-2014,Ghostbusters30th Anniversary Release,2014-08-29,1756513.0,784.0,784.0,,event_title,remove,remove
+saw10th-anniversary-release-2014,Saw10th Anniversary Release,2014-10-31,650051.0,2063.0,2063.0,,event_title,remove,remove
+american-sniper-2014,American Sniper,2014-12-25,633456.0,4.0,3885.0,133.0,isolation_forest,keep (review),keep
+eva2015-re-release-2015,Eva2015 Re-release,2015-03-13,10395.0,50.0,50.0,,event_title,remove,remove
+brothers-2015,Brothers,2015-08-14,357404.0,164.0,164.0,23.0,runtime,remove,remove
+attack-on-titan-part-1-2015,Attack on Titan Part 1,2015-09-30,23829.0,12.0,290.0,98.0,opening_incomplete,remove,remove
+shanghai2015-re-release-2015,Shanghai2015 Re-release,2015-10-02,26604.0,103.0,103.0,,event_title,remove,remove
+truth-2015,Truth,2015-10-30,255000.0,1122.0,1122.0,125.0,"opening_incomplete,thin_record",remove,remove
+boy-and-the-world2015-re-release-2015,The Boy and the World2015 Re-release,2015-12-11,10077.0,2.0,26.0,,event_title,remove,remove
+yellow-day2015-re-release-2015,Yellow Day2015 Re-release,2015-12-11,26260.0,2.0,40.0,,event_title,remove,remove
+revenant-2015,The Revenant,2015-12-25,474560.0,4.0,3711.0,157.0,isolation_forest,keep (review),keep
+only-yesterday2016-re-release-2016,Only Yesterday2016 Re-release,2016-01-01,14970.0,1.0,44.0,,event_title,remove,remove
+ip-man-3-2016,Ip Man 3,2016-01-22,268267.0,103.0,103.0,105.0,"opening_incomplete,thin_record",remove,remove
+bronze-2016,The Bronze,2016-03-18,130000.0,1167.0,1167.0,108.0,"opening_incomplete,thin_record",remove,remove
+lobster2016-re-release-2016,The Lobster2016 Re-release,2016-05-13,190252.0,4.0,560.0,,event_title,remove,remove
+harmony-2016,Harmony,2016-05-17,760.0,2.0,47.0,119.0,"opening_incomplete,isolation_forest",remove,remove
+meddler2016-re-release-2016,The Meddler2016 Re-release,2016-05-20,782883.0,464.0,464.0,,event_title,remove,remove
+range-15-2016,Range 15,2016-06-15,1044.0,1.0,260.0,89.0,"opening_incomplete,isolation_forest",remove,remove
+apparition-hill-2016,Apparition Hill,2016-08-05,4152.0,1.0,26.0,,"opening_incomplete,isolation_forest",remove,remove
+harry-potter-imax-marathon-2016,Harry  Potter IMAX Marathon,2016-10-14,1357376.0,330.0,330.0,,event_title,remove,remove
+la-la-land-2016,La La Land,2016-12-09,881104.0,5.0,3236.0,129.0,isolation_forest,keep (review),keep
+hidden-figures-2016,Hidden Figures,2016-12-25,515499.0,25.0,3416.0,127.0,isolation_forest,keep (review),keep
+disney-s-newsies-the-broadway-musical-2017,Disney's Newsies: The Broadway Musical!,2017-02-18,1333538.0,780.0,780.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+george-takei-s-allegiance-2017,George Takei's Allegiance,2017-02-19,784850.0,476.0,476.0,,"event_distributor,thin_record",remove,remove
+leap-2017,Leap!,2017-02-24,181091.0,77.0,77.0,6.0,runtime,remove,remove
+bolshoi-ballet-live-from-moscow-a-hero-of-our-time-2017,The Bolshoi Ballet: Live From Moscow - A Hero of Our Time,2017-04-09,104837.0,401.0,401.0,,"event_title,event_distributor,thin_record",remove,remove
+my-entire-high-school-sinking-into-the-sea-2017,My Entire High School Sinking Into the Sea,2017-04-14,13684.0,3.0,25.0,76.0,isolation_forest,keep (review),keep
+countdown-to-canelo-vs-chavez-jr-2017,Countdown to Canelo vs. Chavez Jr.,2017-05-06,343387.0,273.0,273.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+recall-2017,The Recall,2017-06-02,6570.0,7.0,31.0,91.0,isolation_forest,keep (review),keep
+b-side-elsa-dorfman-s-portrait-photography-2017,The B-Side: Elsa Dorfman's Portrait Photography,2017-06-30,12035.0,3.0,25.0,76.0,isolation_forest,keep (review),keep
+fairy-tail-dragon-cry-2017,Fairy Tail: Dragon Cry,2017-08-14,169203.0,292.0,304.0,85.0,opening_incomplete,remove,remove
+leap-2017-re-release-2017,Leap!2017 Re-release,2017-08-25,4730038.0,2575.0,2705.0,,event_title,remove,remove
+floyd-mayweather-vs-conor-mcgregor-2017,Floyd Mayweather vs. Conor McGregor,2017-08-26,2620183.0,532.0,532.0,0.0,"event_distributor,runtime,opening_incomplete,thin_record",remove,remove
+close-encounters-of-the-third-kind2017-re-release-2017,Close Encounters of the Third Kind2017 Re-release,2017-09-01,1767758.0,901.0,901.0,,event_title,remove,remove
+countdown-to-canelo-vs-golovkin-2017,Countdown to Canelo vs. Golovkin,2017-09-16,703396.0,465.0,465.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+spirited-away2017-re-release-2017,Spirited Away2017 Re-release,2017-10-27,903896.0,632.0,632.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+little-shop-of-horrors2017-re-release-2017,Little Shop of Horrors2017 Re-release,2017-10-27,156288.0,511.0,511.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+singularity-2017,Singularity,2017-11-03,533.0,10.0,75.0,,"gross_per_theater,isolation_forest",remove,remove
+pokemon-the-movie-i-choose-you-2017,Pokémon the Movie: I Choose You!,2017-11-11,366750.0,789.0,789.0,98.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+casablanca2017-re-release-2017,Casablanca2017 Re-release,2017-11-12,596068.0,725.0,725.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+shape-of-water-2017,The Shape of Water,2017-12-01,166564.0,2.0,2341.0,123.0,isolation_forest,keep (review),keep
+titanic2017-re-release-2017,Titanic2017 Re-release,2017-12-01,438602.0,87.0,87.0,,event_title,remove,remove
+dunkirk2017-re-release-2017,Dunkirk2017 Re-release,2017-12-01,122115.0,53.0,53.0,,event_title,remove,remove
+hostiles-2017,Hostiles,2017-12-22,22849.0,3.0,2934.0,134.0,isolation_forest,keep (review),keep
+opera-house-2018,The Opera House,2018-01-13,191466.0,604.0,627.0,108.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+treasure-of-the-sierra-madre-2018,The Treasure of the Sierra Madre,2018-01-14,144074.0,631.0,631.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+bolshoi-ballet-live-from-moscow-romeo-and-juliet-2018,The Bolshoi Ballet: Live From Moscow - Romeo and Juliet,2018-01-21,256025.0,361.0,361.0,,"event_title,event_distributor,thin_record",remove,remove
+puccini-tosca-2018,Puccini: Tosca,2018-01-27,1498309.0,691.0,691.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+bilal-a-new-breed-of-hero2018-re-release-2018,Bilal: A New Breed of Hero2018 Re-release,2018-02-02,309951.0,300.0,300.0,,event_title,remove,remove
+bolshoi-ballet-live-from-moscow-the-lady-of-the-camellias-2018,The Bolshoi Ballet: Live From Moscow - The Lady of the Camellias,2018-02-04,167991.0,358.0,358.0,,"event_title,event_distributor,thin_record",remove,remove
+donizetti-l-elisir-d-amore-2018,Donizetti: L'Elisir d'Amore,2018-02-10,837262.0,687.0,687.0,135.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+mazinger-z-infinity-2018,Mazinger Z: INFINITY,2018-02-11,137451.0,482.0,495.0,95.0,"event_distributor,thin_record",remove,remove
+philadelphia-story2018-re-release-2018,The Philadelphia Story2018 Re-release,2018-02-18,258994.0,630.0,665.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+puccini-la-boheme-2018,Puccini: La Bohème,2018-02-24,1326339.0,687.0,687.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+dark-crystal2018-re-release-2018,The Dark Crystal2018 Re-release,2018-02-25,548354.0,609.0,616.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+bolshoi-ballet-live-from-moscow-the-flames-of-paris-2018,The Bolshoi Ballet: Live From Moscow - The Flames of Paris,2018-03-04,175922.0,360.0,360.0,,"event_title,event_distributor,thin_record",remove,remove
+rossini-semiramide-2018,Rossini: Semiramide,2018-03-10,798605.0,691.0,691.0,202.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+yu-gi-oh-the-movie-pyramid-of-light2018-re-release-2018,Yu-Gi-Oh!: The Movie - Pyramid of Light2018 Re-release,2018-03-11,68833.0,556.0,576.0,,"event_title,event_distributor,thin_record",remove,remove
+vertigo2018-re-release-2018,Vertigo2018 Re-release,2018-03-18,252880.0,628.0,662.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+ice-dragon-legend-of-the-blue-daisies-2018,Ice Dragon: Legend of the Blue Daisies,2018-03-24,11984.0,228.0,228.0,70.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+ponyo2018-re-release-2018,Ponyo2018 Re-release,2018-03-25,281697.0,726.0,757.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+best-f-r-iends-volume-1-2018,Best F(r)iends: Volume 1,2018-03-30,131671.0,409.0,504.0,103.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+status-update-2018,Status Update,2018-03-30,2205.0,75.0,75.0,,gross_per_theater,remove,remove
+mozart-cosi-fan-tutte-2018,Mozart: Così fan tutte,2018-03-31,966870.0,687.0,687.0,190.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+bolshoi-ballet-live-from-moscow-giselle-2018,The Bolshoi Ballet: Live From Moscow - Giselle,2018-04-08,244588.0,357.0,357.0,,"event_title,event_distributor,thin_record",remove,remove
+grease2018-re-release-2018,Grease2018 Re-release,2018-04-08,664766.0,700.0,735.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+verdi-luisa-miller-2018,Verdi: Luisa Miller,2018-04-14,850777.0,685.0,685.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+wrath-the-walking-dead-what-s-your-story-fear-the-walking-dead2018-ncm-fathom-event-2018,Wrath/The Walking Dead/What's Your Story?/Fear the Walking Dead2018 NCM Fathom Event,2018-04-15,605764.0,777.0,777.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+cat-returns2018-re-release-2018,The Cat Returns2018 Re-release,2018-04-22,254402.0,721.0,752.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+massenet-cendrillon-2018,Massenet: Cendrillon,2018-04-28,925752.0,684.0,684.0,142.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+labyrinth2018-re-release-2018,Labyrinth2018 Re-release,2018-04-29,539851.0,576.0,685.0,,"event_title,event_distributor",remove,remove
+puffs-filmed-live-off-broadway-2018,Puffs: Filmed Live Off Broadway,2018-05-09,232863.0,606.0,687.0,118.0,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+sunset-blvd-2018-re-release-2018,Sunset Blvd.2018 Re-release,2018-05-13,169067.0,628.0,666.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+royal-wedding-prince-harry-and-meghan-markle-2018,The Royal Wedding: Prince Harry and Meghan Markle,2018-05-19,50264.0,194.0,194.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+porco-rosso2018-re-release-2018,Porco Rosso2018 Re-release,2018-05-20,156270.0,734.0,755.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+best-f-r-iends-volume-two-2018,Best F(r)iends Volume Two,2018-06-01,69297.0,366.0,544.0,94.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+producers2018-re-release-2018,The Producers2018 Re-release,2018-06-03,120975.0,629.0,664.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+jumanji-jumanji-welcome-to-the-jungle2018-ncm-fathom-event-2018,Jumanji/Jumanji: Welcome to the Jungle2018 NCM Fathom Event,2018-06-10,32264.0,335.0,352.0,,"event_title,event_distributor,thin_record",remove,remove
+bolshoi-ballet-live-from-moscow-coppelia-2018,The Bolshoi Ballet: Live From Moscow - Coppélia,2018-06-10,202217.0,360.0,360.0,,"event_title,event_distributor,thin_record",remove,remove
+pom-poko2018-re-release-2018,Pom Poko2018 Re-release,2018-06-17,107909.0,733.0,758.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+west-side-story2018-re-release-2018,West Side Story2018 Re-release,2018-06-24,207145.0,616.0,616.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+big2018-re-release-2018,Big2018 Re-release,2018-07-15,141578.0,689.0,722.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+sandlot2018-re-release-2018,The Sandlot2018 Re-release,2018-07-22,263582.0,410.0,438.0,,"event_title,event_distributor,thin_record",remove,remove
+princess-mononoke2018-re-release-2018,Princess Mononoke2018 Re-release,2018-07-22,476728.0,731.0,754.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+disney-s-newsies-the-broadway-musical-2018-re-release-2018,Disney's Newsies: The Broadway Musical!2018 Re-release,2018-07-26,122524.0,647.0,647.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+sailor-moon-r-the-movie-the-promise-of-the-rose-sailor-moon-s-the-movie-hearts-in-icedouble-bill-2018,Sailor Moon R: The Movie: The Promise of the Rose/Sailor Moon S: The Movie - Hearts in IceDouble Bill,2018-07-28,173199.0,526.0,621.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+across-the-universe2018-re-release-2018,Across the Universe2018 Re-release,2018-07-29,118217.0,439.0,439.0,,"event_title,event_distributor",remove,remove
+never-goin-back-2018,Never Goin' Back,2018-08-03,10322.0,2.0,27.0,87.0,isolation_forest,keep (review),keep
+bishojo-senshi-sailor-moon-super-s-special-2018,Bishôjo senshi Sailor Moon Super S Special,2018-08-04,109707.0,520.0,580.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+big-lebowski2018-re-release-2018,The Big Lebowski2018 Re-release,2018-08-05,330067.0,624.0,658.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+grave-of-the-fireflies-2018,Grave of the Fireflies,2018-08-12,158101.0,715.0,746.0,89.0,"event_distributor,opening_incomplete",remove,remove
+krull2018-re-release-2018,Krull2018 Re-release,2018-08-23,95010.0,507.0,638.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+south-pacific2018-re-release-2018,South Pacific2018 Re-release,2018-08-26,258350.0,683.0,718.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+rudy2018-re-release-2018,Rudy2018 Re-release,2018-08-28,85349.0,656.0,656.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+perfect-blue2017-re-release-2018,Perfect Blue2017 Re-release,2018-09-06,19020.0,491.0,491.0,,event_title,remove,remove
+sound-of-music2018-re-release-2018,The Sound of Music2018 Re-release,2018-09-09,413497.0,640.0,640.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+moses-2018,Moses,2018-09-13,416047.0,673.0,697.0,,"event_distributor,opening_incomplete",remove,remove
+dragon-ball-z-broly-the-legendary-super-saiyan-2018,Dragon Ball Z: Broly - The Legendary Super Saiyan,2018-09-15,357322.0,681.0,681.0,,"event_distributor,opening_incomplete",remove,remove
+canelo-alvarez-vs-gennady-golovkin-2-2018,Canelo Alvarez vs. Gennady Golovkin II,2018-09-15,707875.0,533.0,533.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+jurassic-park2018-re-release-2018,Jurassic Park2018 Re-release,2018-09-16,213743.0,532.0,532.0,,"event_title,event_distributor",remove,remove
+rebel-without-a-cause2018-re-release-2018,Rebel Without a Cause2018 Re-release,2018-09-23,116668.0,658.0,660.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+free-solo-2018,Free Solo,2018-09-28,104096.0,4.0,483.0,100.0,opening_incomplete,remove,remove
+above-and-beyond-nasa-s-journey-to-tomorrow-2018,Above and Beyond: NASA's Journey to Tomorrow,2018-09-29,35490.0,350.0,404.0,90.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+my-neighbor-totoro2018-re-release-2018,My Neighbor Totoro2018 Re-release,2018-09-30,539245.0,718.0,718.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+shine-2018,Shine,2018-10-05,205842.0,609.0,609.0,,manual,keep,keep
+verdi-aida-2018,Verdi: Aida,2018-10-06,1187275.0,699.0,699.0,152.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+bullitt2018-re-release-2018,Bullitt2018 Re-release,2018-10-07,408627.0,586.0,586.0,,"event_title,event_distributor,thin_record",remove,remove
+mfkz-2018,MFKZ,2018-10-11,6094.0,436.0,436.0,,"gross_per_theater,isolation_forest",remove,remove
+yuri-on-ice-2018,Yuri!!! On Ice,2018-10-13,81878.0,109.0,109.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+mr-smith-goes-to-washington2018-re-release-2018,Mr. Smith Goes to Washington2018 Re-release,2018-10-14,83205.0,577.0,590.0,,"event_title,event_distributor,thin_record",remove,remove
+saint-saens-samson-et-dalila-2018,Saint-Saëns: Samson et Dalila,2018-10-20,898384.0,699.0,699.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+fog2018-re-release-2018,The Fog2018 Re-release,2018-10-26,39565.0,43.0,43.0,,event_title,remove,remove
+puccini-la-fanciulla-del-west-2018,Puccini: La Fanciulla del West,2018-10-27,765549.0,705.0,705.0,0.0,"event_distributor,runtime,opening_incomplete,thin_record",remove,remove
+spirited-away2018-re-release-2018,Spirited Away2018 Re-release,2018-10-28,494054.0,720.0,742.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+dragon-ball-z-bardock-the-father-of-goku-dragon-ball-z-fusion-reborn-2018,Dragon Ball Z: Bardock - The Father of Goku/Dragon Ball Z: Fusion Reborn,2018-11-03,288095.0,691.0,691.0,,"event_distributor,opening_incomplete",remove,remove
+mamma-mia-2018-re-release-2018,Mamma Mia!2018 Re-release,2018-11-04,23376.0,243.0,243.0,,"event_title,event_distributor,thin_record",remove,remove
+nico-muhly-marnie-2018,Nico Muhly: Marnie,2018-11-10,639253.0,669.0,669.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+bolshoi-ballet-live-from-moscow-la-sylphide-2018,The Bolshoi Ballet: Live From Moscow - La Sylphide,2018-11-11,168718.0,355.0,355.0,,"event_title,event_distributor",remove,remove
+die-hard30th-anniversary-release-2018,Die Hard30th Anniversary Release,2018-11-11,321704.0,687.0,687.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+burn-the-stage-the-movie-2018,Burn the Stage: The Movie,2018-11-15,2420196.0,629.0,635.0,85.0,event_distributor,remove,remove
+castle-in-the-sky2018-re-release-2018,Castle in the Sky2018 Re-release,2018-11-18,197172.0,645.0,648.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+pokemon-the-movie-the-power-of-us-2018,Pokémon the Movie: The Power of Us,2018-11-24,255299.0,989.0,999.0,98.0,"event_distributor,opening_incomplete",remove,remove
+superman2018-re-release-2018,Superman2018 Re-release,2018-11-25,102223.0,394.0,394.0,,"event_title,event_distributor",remove,remove
+deontay-wilder-vs-tyson-fury-2018,Deontay Wilder vs. Tyson Fury,2018-12-01,304482.0,486.0,486.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+met-opera-magic-flute-2018,MET Opera: Magic Flute,2018-12-01,307686.0,647.0,647.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+sleepless-in-seattle2018-re-release-2018,Sleepless in Seattle2018 Re-release,2018-12-02,73560.0,419.0,419.0,,"event_title,event_distributor",remove,remove
+bolshoi-ballet-live-from-moscow-don-quixote-2018,The Bolshoi Ballet: Live From Moscow - Don Quixote,2018-12-02,187824.0,358.0,358.0,,"event_title,event_distributor,thin_record",remove,remove
+schindler-s-list2018-re-release-2018,Schindler's List2018 Re-release,2018-12-07,566760.0,1029.0,1029.0,,event_title,remove,remove
+buttons-a-new-musical-film-2018,"Buttons, A New Musical Film",2018-12-08,151972.0,543.0,543.0,,event_distributor,remove,remove
+white-christmas2018-re-release-2018,White Christmas2018 Re-release,2018-12-09,566045.0,638.0,638.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+jim-henson-s-holiday-special-with-fraggle-rock-and-emmet-otter-2018,Jim Henson's Holiday Special with Fraggle Rock and Emmet Otter,2018-12-10,473802.0,536.0,623.0,90.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+once-upon-a-deadpool2018-re-release-2018,Once Upon a Deadpool2018 Re-release,2018-12-12,2683200.0,1566.0,1566.0,,event_title,remove,remove
+verdi-la-traviata-2018,Verdi: La Traviata,2018-12-15,1333159.0,725.0,725.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+canelo-alvarez-vs-rocky-fielding-2018,Canelo Alvarez vs. Rocky Fielding,2018-12-15,54916.0,368.0,368.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+cold-war2018-re-release-2018,Cold War2018 Re-release,2018-12-21,54353.0,3.0,270.0,,event_title,remove,remove
+bolshoi-ballet-live-from-moscow-the-nutcracker-2018,The Bolshoi Ballet: Live From Moscow - The Nutcracker,2018-12-23,323928.0,360.0,360.0,,"event_title,event_distributor,thin_record",remove,remove
+mob-psycho-100-2019,Mob Psycho 100,2019-01-05,115766.0,375.0,375.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+modest-heroes-2019,Modest Heroes,2019-01-10,91475.0,370.0,370.0,54.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+acceptable-loss-2019,An Acceptable Loss,2019-01-18,3447.0,1.0,25.0,102.0,isolation_forest,keep (review),keep
+belle-and-sebastian-friends-for-life2018-re-release-2019,"Belle and Sebastian, Friends for Life2018 Re-release",2019-01-25,38017.0,38.0,38.0,,event_title,remove,remove
+bts-world-tour-love-yourself-in-seoul-2019,BTS World Tour: Love Yourself in Seoul,2019-01-26,2860016.0,997.0,997.0,113.0,"event_distributor,opening_incomplete",remove,remove
+wizard-of-oz2019-re-release-2019,The Wizard of Oz2019 Re-release,2019-01-27,1195606.0,681.0,681.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+arctic2019-re-release-2019,Arctic2019 Re-release,2019-02-01,50878.0,4.0,268.0,,event_title,remove,remove
+i-want-to-eat-your-pancreas-2019,I Want to Eat Your Pancreas,2019-02-07,111108.0,397.0,427.0,108.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+dirty-dancing2019-re-release-2019,Dirty Dancing2019 Re-release,2019-02-10,356515.0,650.0,650.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+my-fair-lady2019-re-release-2019,My Fair Lady2019 Re-release,2019-02-17,354764.0,652.0,652.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+gone-with-the-wind2019-re-release-2019,Gone with the Wind2019 Re-release,2019-02-28,1089932.0,717.0,717.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+bolshoi-ballet-the-sleeping-beauty-2019,Bolshoi Ballet: The Sleeping Beauty,2019-03-10,311368.0,355.0,355.0,,"event_title,event_distributor,thin_record",remove,remove
+patterns-of-evidence-moses-controversy-2019,Patterns of Evidence: Moses Controversy,2019-03-14,217327.0,855.0,896.0,140.0,"event_distributor,opening_incomplete",remove,remove
+crossing-2019,The Crossing,2019-03-15,40243.0,28.0,28.0,,manual,keep,keep
+ibf-welterweight-title-errol-spence-jr-vs-mikey-garcia-2019,IBF Welterweight Title: Errol Spence Jr. vs. Mikey Garcia,2019-03-16,328979.0,288.0,288.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+cruel-intentions2019-re-release-2019,Cruel Intentions2019 Re-release,2019-03-22,258708.0,708.0,708.0,,event_title,remove,remove
+to-kill-a-mockingbird2019-re-release-2019,To Kill a Mockingbird2019 Re-release,2019-03-24,357549.0,668.0,668.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+karate-kid2019-re-release-2019,The Karate Kid2019 Re-release,2019-03-31,140623.0,588.0,588.0,,"event_title,event_distributor,thin_record",remove,remove
+bolshoi-ballet-the-golden-age-2019,Bolshoi Ballet: The Golden Age,2019-04-07,171916.0,360.0,360.0,,"event_title,event_distributor,thin_record",remove,remove
+howl-s-moving-castle2019-re-release-2019,Howl's Moving Castle2019 Re-release,2019-04-07,368180.0,748.0,748.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+noah-2019,Noah,2019-04-09,392734.0,602.0,669.0,130.0,"event_distributor,opening_incomplete",remove,remove
+mary-magdalene2019-re-release-2019,Mary Magdalene2019 Re-release,2019-04-12,46646.0,62.0,62.0,,event_title,remove,remove
+ben-hur2019-re-release-2019,Ben-Hur2019 Re-release,2019-04-14,241792.0,649.0,649.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+pilgrim-s-progress-2019,Pilgrim's Progress,2019-04-18,678647.0,706.0,758.0,108.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+okko-s-inn-2019,Okko's Inn,2019-04-22,763.0,1.0,465.0,94.0,isolation_forest,keep (review),keep
+batman2019-re-release-2019,Batman2019 Re-release,2019-05-04,159419.0,489.0,489.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+canelo-alvarez-vs-daniel-jacobs-2019,Canelo Alvarez vs. Daniel Jacobs,2019-05-04,230703.0,426.0,426.0,240.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+code-geass-lelouch-of-the-re-surrection2019-re-release-2019,Code Geass: Lelouch of the Re;Surrection2019 Re-release,2019-05-05,189617.0,479.0,490.0,,event_title,remove,remove
+true-grit2019-re-release-2019,True Grit2019 Re-release,2019-05-05,157788.0,614.0,614.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+batman-forever2019-re-release-2019,Batman Forever2019 Re-release,2019-05-12,38014.0,434.0,434.0,,"event_title,event_distributor,thin_record",remove,remove
+steel-magnolias2019-re-release-2019,Steel Magnolias2019 Re-release,2019-05-19,495528.0,689.0,689.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+bolshoi-ballet-carmen-suite-petrushka-2019,Bolshoi Ballet: Carmen Suite/Petrushka,2019-05-19,207523.0,362.0,362.0,,"event_title,event_distributor,thin_record",remove,remove
+saving-private-ryan2019-re-release-2019,Saving Private Ryan2019 Re-release,2019-06-02,265125.0,642.0,642.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+forrest-gump2019-re-release-2019,Forrest Gump2019 Re-release,2019-06-23,114767.0,560.0,560.0,,"event_title,event_distributor,thin_record",remove,remove
+kinky-boots-the-musical-2019,Kinky Boots the Musical,2019-06-25,386612.0,455.0,492.0,122.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+easy-rider2019-re-release-2019,Easy Rider2019 Re-release,2019-07-14,74448.0,252.0,252.0,,"event_title,event_distributor,thin_record",remove,remove
+pbc-on-fox-ppv-pacquiao-vs-thurman-2019,PBC on FOX PPV: Pacquiao vs. Thurman,2019-07-20,223858.0,194.0,194.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+glory2019-re-release-2019,Glory2019 Re-release,2019-07-21,83347.0,435.0,435.0,,"event_title,event_distributor,thin_record",remove,remove
+kiki-s-delivery-service2019-re-release-2019,Kiki's Delivery Service2019 Re-release,2019-07-28,352556.0,753.0,753.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+bring-the-soul-the-movie-2019,Bring the Soul: The Movie,2019-08-09,2383604.0,873.0,873.0,105.0,event_distributor,remove,remove
+hello-dolly-2019,"Hello, Dolly!",2019-08-11,221204.0,669.0,669.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+vita-and-virginia-2019,Vita & Virginia,2019-08-23,3408.0,1.0,32.0,110.0,isolation_forest,keep (review),keep
+brittany-runs-a-marathon-2019,Brittany Runs a Marathon,2019-08-23,180711.0,5.0,1033.0,103.0,event_title,remove,keep
+my-neighbor-totoro2019-re-release-2019,My Neighbor Totoro2019 Re-release,2019-08-25,484254.0,767.0,767.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+lawrence-of-arabia2019-re-release-2019,Lawrence of Arabia2019 Re-release,2019-09-01,291722.0,661.0,661.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+placido-domingo-gala-2019,Plácido Domingo Gala,2019-09-07,52502.0,217.0,217.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+el-norte2019-re-release-2019,El Norte2019 Re-release,2019-09-15,27920.0,179.0,179.0,,"event_title,event_distributor,thin_record",remove,remove
+star-trek-the-motion-picture2019-re-release-2019,Star Trek: The Motion Picture2019 Re-release,2019-09-15,220007.0,627.0,627.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+shawshank-redemption2019-re-release-2019,The Shawshank Redemption2019 Re-release,2019-09-22,183128.0,669.0,669.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+friends-25th-the-one-with-the-anniversary-2019,Friends 25th: The One With The Anniversary,2019-09-23,1177873.0,1586.0,1586.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+pbc-on-fox-spence-vs-porter-2019,PBC on FOX: Spence vs. Porter,2019-09-28,232973.0,239.0,239.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+secret-world-of-arrietty2019-re-release-2019,The Secret World of Arrietty2019 Re-release,2019-09-29,226728.0,741.0,750.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+ghostbusters2019-re-release-2019,Ghostbusters2019 Re-release,2019-10-06,239202.0,546.0,546.0,,"event_title,event_distributor,thin_record",remove,remove
+high-strung-free-dance2019-re-release-2019,High Strung Free Dance2019 Re-release,2019-10-11,54601.0,106.0,106.0,,event_title,remove,remove
+alien2019-re-release-2019,Alien2019 Re-release,2019-10-13,386976.0,682.0,682.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+jesus-is-king-2019,Jesus Is King,2019-10-25,830000.0,372.0,372.0,31.0,runtime,remove,remove
+spirited-away2019-re-release-2019,Spirited Away2019 Re-release,2019-10-27,561821.0,765.0,768.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+raymonda-bolshoi-ballet-2019,Raymonda: Bolshoi Ballet,2019-10-27,181361.0,383.0,383.0,,"event_title,event_distributor,thin_record",remove,remove
+bts-world-tour-love-yourself-speak-yourself-the-final-seoul-live-viewing-2019,BTS World Tour 'Love Yourself: Speak Yourself' (The Final) Seoul Live Viewing,2019-10-27,1226552.0,490.0,490.0,,"event_title,event_distributor,thin_record",remove,remove
+bolshoi-ballet-raymondadomestic-2019,Bolshoi Ballet: Raymondadomestic,2019-10-27,181361.0,383.0,383.0,,"event_title,event_distributor,thin_record",remove,remove
+dantdm-presents-the-contest-2019,DanTDM Presents The Contest,2019-11-02,307484.0,684.0,684.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+canelo-vs-kovalev-2019,Canelo vs. Kovalev,2019-11-02,140820.0,471.0,471.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+godfather-part-ii45th-anniversary-2019,The Godfather: Part II45th Anniversary,2019-11-10,171417.0,681.0,681.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+princess-mononoke2019-re-release-2019,Princess Mononoke2019 Re-release,2019-11-17,417311.0,752.0,752.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+bolshoi-ballet-le-corsaire-2019,Bolshoi Ballet: Le Corsaire,2019-11-17,190192.0,383.0,383.0,,"event_title,event_distributor,thin_record",remove,remove
+wilder-vs-ortiz-2019,Wilder vs. Ortiz,2019-11-23,139207.0,186.0,186.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+friendsgiving-day-1-2019,Friendsgiving Day #1,2019-11-24,246168.0,766.0,766.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+when-harry-met-sally-30th-anniversary-2019,When Harry Met Sally...30th Anniversary,2019-12-01,157660.0,660.0,660.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+star2019-re-release-2019,The Star2019 Re-release,2019-12-07,43510.0,623.0,623.0,,"event_title,opening_incomplete,thin_record",remove,remove
+meet-me-in-st-louis75th-anniversary-2019,Meet Me in St. Louis75th Anniversary,2019-12-08,225684.0,679.0,679.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+bolshoi-ballet-the-nutcracker-2019,Bolshoi Ballet: The Nutcracker,2019-12-15,252935.0,401.0,401.0,,"event_title,event_distributor,thin_record",remove,remove
+doctor-who-live-q-and-a-and-screening-2020,Doctor Who Live Q&A And Screening,2020-01-05,228615.0,692.0,692.0,,"event_distributor,opening_incomplete,thin_record",remove,remove
+sarileru-neekevvaru-2020,Sarileru Neekevvaru,2020-01-10,821000.0,300.0,300.0,169.0,"opening_incomplete,thin_record",remove,remove
+american-in-paris2020-re-release-2020,An American in Paris2020 Re-release,2020-01-19,182606.0,651.0,651.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+love-story50th-anniversary-2020,Love Story50th Anniversary,2020-02-09,87198.0,650.0,650.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+olympic-dreams-2020,Olympic Dreams,2020-02-14,9290.0,4.0,35.0,83.0,isolation_forest,keep (review),keep
+ride-your-wave-2020,Ride Your Wave,2020-02-19,19643.0,12.0,605.0,95.0,event_distributor,remove,remove
+premature-2020,Premature,2020-02-21,9909.0,4.0,29.0,86.0,isolation_forest,keep (review),keep
+tokyo-godfathers2020-re-release-2020,Tokyo Godfathers2020 Re-release,2020-03-09,5800.0,4.0,519.0,,"event_title,event_distributor",remove,remove
+tax-collector-2020,The Tax Collector,2020-08-07,115000.0,129.0,129.0,95.0,"opening_incomplete,thin_record",remove,remove
+on-the-basis-of-sex2020-re-release-2020,On the Basis of Sex2020 Re-release,2020-09-25,56210.0,829.0,829.0,,event_title,remove,remove
+star-wars-episode-v-the-empire-strikes-back2020-re-release-2020,Star Wars: Episode V - The Empire Strikes Back2020 Re-release,2020-09-25,908000.0,2097.0,2097.0,,event_title,remove,remove
+hocus-pocus2020-re-release-2020,Hocus Pocus2020 Re-release,2020-10-02,1925000.0,2570.0,2570.0,,event_title,remove,remove
+henchmen2020-re-release-2020,Henchmen2020 Re-release,2020-10-09,30223.0,181.0,181.0,,event_title,remove,remove
+coco-2020,Coco,2020-10-09,210000.0,1899.0,1899.0,29.0,"runtime,opening_incomplete",remove,remove
+honest-thief-2020,Honest Thief,2020-10-16,2116962.0,2425.0,2502.0,99.0,opening_incomplete,remove,remove
+nightmare-before-christmas2020-re-release-2020,The Nightmare Before Christmas2020 Re-release,2020-10-16,1323000.0,2194.0,2194.0,,event_title,remove,remove
+shithouse-2020,Shithouse,2020-10-17,3404.0,28.0,28.0,102.0,isolation_forest,keep (review),keep
+2-hearts-2020,2 Hearts,2020-10-17,326908.0,1683.0,1683.0,102.0,opening_incomplete,remove,remove
+monsters-inc-2020-re-release-2020,"Monsters, Inc.2020 Re-release",2020-10-23,494000.0,1875.0,1875.0,,event_title,remove,remove
+addams-family2020-re-release-2020,The Addams Family2020 Re-release,2020-10-24,205816.0,1307.0,1307.0,,"event_title,opening_incomplete",remove,remove
+stevie-nicks-24-karat-gold-the-concert-2020,Stevie Nicks 24 Karat Gold the Concert,2020-10-24,227292.0,413.0,413.0,,"event_title,event_distributor",remove,remove
+alita-battle-angel-2020,Alita: Battle Angel,2020-10-30,128000.0,1060.0,1060.0,122.0,manual,keep,remove
+toy-story2020-re-release-2020,Toy Story2020 Re-release,2020-11-06,505000.0,2102.0,2102.0,,event_title,remove,remove
+kindred-2020,Kindred,2020-11-08,1807.0,50.0,50.0,,gross_per_theater,remove,remove
+elf2020-re-release-2020,Elf2020 Re-release,2020-11-13,170000.0,300.0,850.0,,event_title,remove,remove
+guardians-of-the-galaxy2020-re-release-2020,Guardians of the Galaxy2020 Re-release,2020-11-13,406000.0,1560.0,1560.0,,event_title,remove,remove
+santa-clause2020-re-release-2020,The Santa Clause2020 Re-release,2020-11-20,461000.0,1581.0,1581.0,,event_title,remove,remove
+gekijouban-fate-stay-night-heaven-s-feel-iii-spring-song-2020,Gekijouban Fate/Stay Night: Heaven's Feel - III. Spring Song,2020-11-20,200000.0,304.0,304.0,120.0,event_distributor,remove,remove
+last-call-2020,Last Call,2020-11-25,2114.0,17.0,110.0,109.0,isolation_forest,keep (review),keep
+frozen2020-re-release-2020,Frozen2020 Re-release,2020-11-25,120000.0,1367.0,1367.0,,event_title,remove,remove
+stardust-2020,Stardust,2020-11-25,3047.0,44.0,44.0,,"opening_incomplete,gross_per_theater",remove,remove
+national-lampoon-s-christmas-vacation2020-re-release-2020,National Lampoon's Christmas Vacation2020 Re-release,2020-11-27,170000.0,308.0,620.0,,event_title,remove,remove
+godfather-coda-the-death-of-michael-corleone2020-re-release-2020,The Godfather Coda: The Death of Michael Corleone2020 Re-release,2020-12-04,53568.0,179.0,179.0,,event_title,remove,remove
+die-hard2020-re-release-2020,Die Hard2020 Re-release,2020-12-04,189000.0,1172.0,1172.0,,event_title,remove,remove
+godfather-part-iii2020-re-release-2020,The Godfather: Part III2020 Re-release,2020-12-08,11052.0,156.0,179.0,,"event_title,opening_incomplete",remove,remove
+how-the-grinch-stole-christmas2020-re-release-2020,How the Grinch Stole Christmas2020 Re-release,2020-12-11,96000.0,300.0,300.0,,"event_title,opening_incomplete",remove,remove
+grinch2020-re-release-2020,The Grinch2020 Re-release,2020-12-11,111000.0,450.0,450.0,,"event_title,opening_incomplete",remove,remove
+wild-mountain-thyme-2020,Wild Mountain Thyme,2020-12-12,36782.0,450.0,450.0,102.0,opening_incomplete,remove,remove
+muppet-christmas-carol2020-re-release-2020,The Muppet Christmas Carol2020 Re-release,2020-12-18,92000.0,725.0,725.0,,event_title,remove,remove
+it-s-a-wonderful-life2020-re-release-2020,It's a Wonderful Life2020 Re-release,2020-12-18,44000.0,250.0,250.0,,"event_title,opening_incomplete,thin_record",remove,remove
+bolshoi-ballet-the-nutcracker-2020,Bolshoi Ballet: The Nutcracker,2020-12-18,50000.0,200.0,200.0,,"event_title,event_distributor",remove,remove
+rescue-2020,The Rescue,2020-12-21,296.0,73.0,73.0,,"opening_incomplete,gross_per_theater,isolation_forest",remove,remove
+christmas-story2020-re-release-2020,A Christmas Story2020 Re-release,2020-12-25,35000.0,150.0,150.0,,event_title,remove,remove
+alien2020-re-release-2021,Alien2020 Re-release,2021-01-01,75000.0,505.0,505.0,,event_title,remove,remove
+jurassic-world2021-re-release-2021,Jurassic World2021 Re-release,2021-01-08,25000.0,80.0,200.0,,event_title,remove,remove
+emperor-s-new-groove2021-re-release-2021,The Emperor's New Groove2021 Re-release,2021-01-15,160000.0,744.0,744.0,,event_title,remove,remove
+sing2021-re-release-2021,Sing2021 Re-release,2021-01-15,41000.0,85.0,85.0,,event_title,remove,remove
+abominable2021-re-release-2021,Abominable2021 Re-release,2021-01-22,55000.0,140.0,185.0,,event_title,remove,remove
+groundhog-day2021-re-release-2021,Groundhog Day2021 Re-release,2021-01-30,63226.0,845.0,845.0,,"event_title,opening_incomplete",remove,remove
+lamb-of-god-the-concert-film-2021,Lamb of God: The Concert Film,2021-03-12,129587.0,104.0,138.0,,event_title,remove,remove
+courier-2021,The Courier,2021-03-20,1211098.0,1433.0,1641.0,112.0,opening_incomplete,remove,remove
+gunda-2021,Gunda,2021-04-16,5236.0,5.0,35.0,93.0,isolation_forest,keep (review),keep
+together-together-2021,Together Together,2021-04-25,137136.0,665.0,665.0,90.0,opening_incomplete,remove,remove
+scott-pilgrim-vs-the-world10th-anniversary-2021-re-release-2021,Scott Pilgrim vs. the World10th Anniversary (2021 Re-release),2021-04-30,730245.0,152.0,480.0,,event_title,remove,remove
+top-gun2021-re-release-2021,Top Gun2021 Re-release,2021-05-14,211607.0,153.0,153.0,,event_title,remove,remove
+world-war-z2021-re-release-2021,World War Z2021 Re-release,2021-05-28,347000.0,80.0,80.0,,event_title,remove,remove
+in-the-heights-2021,In the Heights,2021-06-11,5000000.0,3456.0,3509.0,143.0,opening_incomplete,remove,remove
+gaia-2021,Gaia,2021-06-27,5612.0,75.0,75.0,97.0,"thin_record,isolation_forest",remove,remove
+space-jam-a-new-legacy-2021,Space Jam: A New Legacy,2021-07-16,13100000.0,3965.0,4002.0,115.0,opening_incomplete,remove,remove
+once-i-was-engaged-2021,Once I Was Engaged,2021-07-21,17902.0,32.0,32.0,107.0,opening_incomplete,remove,remove
+kaamelott-first-installment-2021,Kaamelott: First Installment,2021-07-24,115000.0,26.0,26.0,,thin_record,remove,remove
+suicide-squad-2021,The Suicide Squad,2021-08-07,14150000.0,4002.0,4002.0,132.0,"opening_incomplete,thin_record",remove,remove
+year-of-the-everlasting-storm-2021,The Year of the Everlasting Storm,2021-09-03,2624.0,3.0,27.0,115.0,isolation_forest,keep (review),keep
+we-need-to-do-something-2021,We Need to Do Something,2021-09-05,1995.0,27.0,27.0,,"gross_per_theater,isolation_forest",remove,remove
+courageous10th-anniversary-re-release-2021,Courageous10th Anniversary Re-release,2021-09-25,180876.0,1023.0,1023.0,,"event_title,opening_incomplete",remove,remove
+13-fanboy-2021,13 Fanboy,2021-10-23,5438.0,243.0,243.0,99.0,isolation_forest,keep (review),keep
+ghostbusters2021-re-release-2021,Ghostbusters2021 Re-release,2021-10-30,217923.0,774.0,774.0,,"event_title,opening_incomplete",remove,remove
+mouthful-of-air-2021,A Mouthful of Air,2021-10-30,83776.0,816.0,816.0,105.0,opening_incomplete,remove,remove
+christmas-with-the-chosen-the-messengers-2021,Christmas with the Chosen: The Messengers,2021-12-01,4230000.0,1700.0,1700.0,110.0,event_distributor,remove,remove
+true-to-the-game-3-2021,True to the Game 3,2021-12-03,353039.0,440.0,440.0,98.0,opening_incomplete,remove,remove
+journal-for-jordan-2021,A Journal for Jordan,2021-12-25,2200000.0,2500.0,2500.0,131.0,opening_incomplete,remove,keep
+american-underdog-2021,American Underdog,2021-12-25,5890000.0,2813.0,2813.0,112.0,opening_incomplete,remove,keep
+beatles-get-back-the-rooftop-concert-2022,The Beatles: Get Back - The Rooftop Concert,2022-02-09,483415.0,181.0,181.0,,event_title,remove,remove
+drive-my-car-2022,Drive My Car,2022-02-11,50457.0,127.0,127.0,179.0,"opening_incomplete,thin_record",remove,remove
+banquet-2022,A Banquet,2022-02-20,935.0,33.0,33.0,,"gross_per_theater,isolation_forest",remove,remove
+godfather2022-re-release-2022,The Godfather2022  Re-release,2022-02-25,962693.0,156.0,596.0,,event_title,remove,remove
+bts-permission-to-dance-on-stage-seoul-live-viewing-2022,BTS Permission to Dance on Stage - Seoul: Live Viewing,2022-03-12,6840000.0,803.0,803.0,195.0,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+selena2022-re-release-2022,Selena2022  Re-release,2022-04-07,129866.0,427.0,427.0,,"event_title,opening_incomplete",remove,remove
+ufc-273-volkanovski-vs-the-korean-zombie-2022,UFC 273: Volkanovski vs the Korean Zombie,2022-04-09,180000.0,350.0,350.0,218.0,"event_title,opening_incomplete",remove,remove
+acharya-2022,Acharya,2022-04-29,832000.0,396.0,396.0,152.0,"opening_incomplete,thin_record",remove,remove
+chiara-2022,A Chiara,2022-05-27,4377.0,2.0,28.0,121.0,isolation_forest,keep (review),keep
+watcher-2022,Watcher,2022-06-04,522932.0,764.0,764.0,96.0,opening_incomplete,remove,remove
+nikamma-2022,Nikamma,2022-06-19,5421.0,170.0,170.0,147.0,isolation_forest,keep (review),keep
+e-t-the-extra-terrestrial2022-re-release-2022,E.T. the Extra-Terrestrial2022 Re-release,2022-08-12,1073195.0,389.0,793.0,,event_title,remove,remove
+three-minutes-a-lengthening-2022,Three Minutes: A Lengthening,2022-08-20,4293.0,2.0,30.0,69.0,isolation_forest,keep (review),keep
+rogue-one-a-star-wars-story2022-re-release-2022,Rogue One: A Star Wars Story2022 Re-release,2022-08-26,1060206.0,255.0,255.0,,event_title,remove,remove
+jaws2022-re-release-2022,Jaws2022 Re-release,2022-09-02,2635825.0,1246.0,1246.0,,event_title,remove,remove
+spider-man-no-way-home2022-re-release-2022,Spider-Man: No Way Home2022 Re-release,2022-09-02,5390766.0,3935.0,3935.0,,event_title,remove,remove
+after-ever-happy-2022,After Ever Happy,2022-09-08,143240.0,239.0,1085.0,95.0,event_distributor,remove,remove
+lifemark-2022,Lifemark,2022-09-09,2181147.0,1531.0,1531.0,105.0,event_distributor,remove,remove
+god-s-country-2022,God's Country,2022-09-17,183034.0,785.0,785.0,102.0,opening_incomplete,remove,remove
+avatar2022-re-release-2022,Avatar2022  Re-release,2022-09-23,10480885.0,1860.0,2040.0,,event_title,remove,remove
+coldplay-music-of-the-spheres-live-broadcast-from-buenos-aires-2022,Coldplay: Music of the Spheres: Live Broadcast from Buenos Aires,2022-10-28,1015000.0,833.0,833.0,165.0,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+yashoda-2022,Yashoda,2022-11-11,137000.0,200.0,200.0,135.0,"opening_incomplete,thin_record",remove,remove
+ufc-281-adesanya-vs-pereira-2022,UFC 281: Adesanya vs. Pereira,2022-11-12,138000.0,180.0,180.0,195.0,"event_title,opening_incomplete,thin_record",remove,remove
+chosen-season-3-episode-1-and-2-2022,The Chosen Season 3: Episode 1 & 2,2022-11-18,8435154.0,2027.0,2027.0,,event_distributor,remove,remove
+i-heard-the-bells-2022,I Heard the Bells,2022-12-01,1999922.0,1082.0,1180.0,106.0,event_distributor,remove,remove
+top-gun-maverick2022-re-release-2022,Top Gun: Maverick2022 Re-release,2022-12-02,180000.0,1864.0,1864.0,,"event_title,opening_incomplete,thin_record",remove,remove
+met-opera-the-hours-2022,Met Opera: The Hours,2022-12-10,791374.0,826.0,826.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+father-st-re-release-father-stu-reborn-2022,Father St• Re-release (Father Stu: Reborn),2022-12-10,89224.0,993.0,993.0,,"event_title,opening_incomplete,thin_record",remove,remove
+it-s-a-wonderful-life75th-anniversary-2022,It's a Wonderful Life75th Anniversary,2022-12-18,734571.0,960.0,960.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+man-called-otto-2022,A Man Called Otto,2022-12-30,59000.0,4.0,3957.0,126.0,isolation_forest,keep (review),keep
+waltair-veerayya-2023,Waltair Veerayya,2023-01-13,320000.0,350.0,350.0,160.0,"opening_incomplete,thin_record",remove,remove
+skinamarink-2023,Skinamarink,2023-01-15,140301.0,692.0,809.0,100.0,opening_incomplete,remove,remove
+left-behind-rise-of-the-antichrist-2023,Left Behind: Rise of the Antichrist,2023-01-26,2550570.0,1407.0,1407.0,115.0,event_distributor,remove,remove
+bts-yet-to-come-in-cinemas-2023,BTS: Yet to Come in Cinemas,2023-02-03,6280000.0,1210.0,1210.0,103.0,event_distributor,remove,remove
+chosen-season-3-finale-2023,The Chosen Season 3 Finale,2023-02-04,1353742.0,1747.0,1747.0,151.0,"event_distributor,opening_incomplete",remove,remove
+titanic25-year-anniversary-2023,Titanic25 Year Anniversary,2023-02-10,6713361.0,2464.0,2464.0,,event_title,remove,remove
+consecration-2023,Consecration,2023-02-11,207284.0,762.0,762.0,91.0,opening_incomplete,remove,remove
+winnie-the-pooh-blood-and-honey-2023,Winnie the Pooh: Blood and Honey,2023-02-15,652482.0,445.0,1652.0,84.0,event_distributor,remove,remove
+tu-jhoothi-main-makkaar-2023,Tu Jhoothi Main Makkaar,2023-03-13,276436.0,189.0,400.0,164.0,opening_incomplete,remove,remove
+ufc-286-2023,UFC 286,2023-03-18,132634.0,347.0,347.0,,"event_title,opening_incomplete,thin_record",remove,remove
+lost-king-2023,The Lost King,2023-03-25,345626.0,753.0,753.0,108.0,opening_incomplete,remove,remove
+journey-a-music-special-from-andrea-bocelli-2023,The Journey: A Music Special from Andrea Bocelli,2023-04-03,506082.0,413.0,1027.0,90.0,event_distributor,remove,remove
+mummies-2023,Mummies,2023-04-05,29888.0,187.0,384.0,88.0,opening_incomplete,remove,remove
+paint-2023,Paint,2023-04-08,254519.0,819.0,819.0,96.0,opening_incomplete,remove,remove
+covenant-2023,The Covenant,2023-04-21,6374984.0,2611.0,2631.0,123.0,manual,keep,keep
+spirited-away2023-re-release-live-on-stage-2023,Spirited Away2023 Re-release (Live on Stage),2023-04-23,700271.0,1046.0,1046.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+star-wars-episode-vi-return-of-the-jedi2023-re-release-2023,Star Wars: Episode VI - Return of the Jedi2023 Re-release,2023-04-28,5025772.0,475.0,475.0,,event_title,remove,remove
+roll-with-it-2023,Roll with It,2023-05-13,220505.0,508.0,508.0,115.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+go-west-2023,Go West,2023-07-19,50430.0,24.0,38.0,,manual,keep,keep
+sympathy-for-the-devil-2023,Sympathy for the Devil,2023-07-29,2652.0,28.0,28.0,,"gross_per_theater,isolation_forest",remove,remove
+highest-of-stakes-2023,The Highest of Stakes,2023-08-06,5580.0,40.0,40.0,93.0,thin_record,remove,remove
+oldboy2023-re-release-2023,Oldboy2023 Re-release,2023-08-16,492233.0,250.0,250.0,,event_title,remove,remove
+jurassic-park2023-re-release-30th-anniversary-2023,Jurassic Park2023 Re-release (30th Anniversary),2023-08-25,1697035.0,1224.0,1224.0,,event_title,remove,remove
+stop-making-sense2023-re-release-2023,Stop Making Sense2023  Re-release,2023-09-22,800637.0,264.0,786.0,,event_title,remove,remove
+on-fire-2023,On Fire,2023-09-30,89816.0,417.0,417.0,80.0,thin_record,remove,remove
+hocus-pocus30th-anniversary-re-release-2023,Hocus Pocus30th Anniversary re-release,2023-10-06,1604071.0,1430.0,1430.0,,event_title,remove,remove
+when-evil-lurks-2023,When Evil Lurks,2023-10-07,136580.0,659.0,659.0,100.0,opening_incomplete,remove,remove
+cat-person-2023,Cat Person,2023-10-07,6737.0,4.0,26.0,118.0,isolation_forest,keep (review),keep
+nightmare-before-christmas30th-anniversary-re-release-2023,The Nightmare Before Christmas30th Anniversary Re-Release,2023-10-20,4287677.0,1650.0,2185.0,,event_title,remove,remove
+tiger-3-2023,Tiger 3,2023-11-11,1911419.0,775.0,775.0,150.0,opening_incomplete,remove,remove
+it-s-a-wonderful-knife-2023,It's a Wonderful Knife,2023-11-11,264203.0,923.0,923.0,87.0,opening_incomplete,remove,remove
+monty-python-and-the-holy-grail2023-re-release-4812th-anniversary-2023,Monty Python and the Holy Grail2023 Re-release (48½th  Anniversary),2023-12-03,478142.0,2.0,767.0,,event_title,remove,remove
+die-hard2023-re-release-2023,Die Hard2023 Re-release,2023-12-08,933371.0,1355.0,1355.0,,event_title,remove,remove
+love-actually2023-re-release-2023,Love Actually2023 Re-release,2023-12-08,286170.0,927.0,927.0,,event_title,remove,remove
+dunki-2023,Dunki,2023-12-31,284256.0,478.0,478.0,159.0,thin_record,remove,remove
+spider-man-across-the-spider-verse2024-re-release-2024,Spider-Man: Across the Spider-Verse2024 Re-release,2024-01-19,174564.0,466.0,466.0,,event_title,remove,remove
+fighter-2024,Fighter,2024-01-26,1000000.0,662.0,662.0,166.0,"opening_incomplete,thin_record",remove,remove
+chosen-s4-episodes-1-3-2024,The Chosen: S4 Episodes 1-3,2024-02-01,5939180.0,2280.0,2280.0,,event_distributor,remove,remove
+scrambled-2024,Scrambled,2024-02-03,158213.0,762.0,762.0,97.0,opening_incomplete,remove,remove
+jungle-bunch-operation-meltdown-2024,Jungle Bunch: Operation Meltdown,2024-02-04,150273.0,1036.0,1036.0,89.0,opening_incomplete,remove,remove
+duneimax-2024,DuneIMAX,2024-02-09,570000.0,2100.0,2100.0,,"opening_incomplete,thin_record",remove,remove
+chosen-s4-episodes-4-6-2024,The Chosen: S4 Episodes 4-6,2024-02-15,3601557.0,2272.0,2272.0,,event_distributor,remove,remove
+les-miserables2024-re-release-2024,Les Misérables2024 Re-release,2024-02-23,337000.0,162.0,162.0,,event_title,remove,remove
+chosen-s4-episodes-7-8-2024,The Chosen: S4 Episodes 7-8,2024-02-29,3271758.0,2215.0,2215.0,,event_distributor,remove,remove
+late-night-with-the-devil-2024,Late Night with the Devil,2024-03-22,1100000.0,1034.0,1442.0,93.0,opening_incomplete,remove,remove
+in-the-land-of-saints-and-sinners-2024,In the Land of Saints and Sinners,2024-04-01,279274.0,751.0,896.0,106.0,opening_incomplete,remove,remove
+someone-like-you-2024,Someone Like You,2024-04-05,2955294.0,1800.0,1800.0,118.0,event_distributor,remove,remove
+epic-tails-2024,Epic Tails,2024-04-06,237364.0,773.0,773.0,95.0,"opening_incomplete,thin_record",remove,remove
+sting-2024,Sting,2024-04-12,487000.0,750.0,750.0,92.0,"opening_incomplete,thin_record",remove,remove
+shrek-22024-re-release-2024,Shrek 22024 Re-release,2024-04-12,1461335.0,1512.0,1512.0,,event_title,remove,remove
+bade-miyan-chote-miyan-2024,Bade Miyan Chote Miyan,2024-04-13,346369.0,567.0,567.0,164.0,thin_record,remove,remove
+suga-agust-d-tour-d-day-the-movie-2024,SUGA | Agust D TOUR 'D-DAY' THE MOVIE,2024-04-13,990881.0,787.0,787.0,84.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+columbia-100th-anniversary-seriescolumbia-100th-anniversary-series-2024,Columbia 100th Anniversary SeriesColumbia 100th Anniversary Series,2024-04-24,18488.0,466.0,466.0,,"event_title,opening_incomplete,isolation_forest",remove,remove
+mummy2024-re-release-2024,The Mummy2024 Re-release,2024-04-26,1027790.0,1236.0,1236.0,,event_title,remove,remove
+alien2024-re-release-2024,Alien2024 Re-release,2024-04-26,1550109.0,1750.0,1750.0,,event_title,remove,remove
+star-wars-episode-i-the-phantom-menace2024-re-release-2024,Star Wars: Episode I - The Phantom Menace2024 Re-release,2024-05-03,8723194.0,2700.0,2700.0,,event_title,remove,remove
+dragonkeeper-2024,Dragonkeeper,2024-05-04,352082.0,760.0,760.0,99.0,opening_incomplete,remove,remove
+shinda-shinda-no-papa-2024,Shinda Shinda No Papa,2024-05-10,124000.0,102.0,102.0,133.0,"opening_incomplete,thin_record",remove,remove
+sight-2024,Sight,2024-05-24,2795252.0,2100.0,2118.0,103.0,manual,keep,keep
+lord-of-the-rings-the-fellowship-of-the-ring2024-re-release-2024,The Lord of the Rings: The Fellowship of the Ring2024 Re-release,2024-06-08,2456745.0,1529.0,1529.0,,"event_title,event_distributor,opening_incomplete,thin_record",remove,remove
+lord-of-the-rings-the-two-towers2024-re-release-2024,The Lord of the Rings: The Two Towers2024 Re-release,2024-06-09,1907130.0,1549.0,1549.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+ghost-rite-here-rite-now-2024,GHOST: Rite Here Rite Now,2024-06-20,1521550.0,751.0,755.0,144.0,event_distributor,remove,remove
+jesus-2024,Jesus,2024-06-20,238151.0,325.0,325.0,,opening_incomplete,remove,remove
+something-to-stand-for-with-mike-rowe-2024,Something to Stand for with Mike Rowe,2024-06-29,390819.0,809.0,809.0,115.0,"event_distributor,opening_incomplete",remove,remove
+indian-2-2024,Indian 2,2024-07-12,1200000.0,525.0,525.0,,"opening_incomplete,thin_record",remove,remove
+lion-king2024-re-release-2024,The Lion King2024 Re-release,2024-07-12,1045409.0,1330.0,1330.0,,event_title,remove,remove
+disciples-in-the-moonlight-2024,Disciples in the Moonlight,2024-07-17,379340.0,1106.0,1106.0,126.0,event_distributor,remove,remove
+coraline15th-anniversary-2024,Coraline15th Anniversary,2024-08-15,9611938.0,1535.0,1564.0,,"event_title,event_distributor",remove,remove
+stree-2-2024,Stree 2,2024-08-16,1485000.0,666.0,666.0,143.0,"opening_incomplete,thin_record",remove,remove
+ryan-s-world-the-movie-titan-universe-adventure-2024,Ryan's World the Movie: Titan Universe Adventure,2024-08-17,284099.0,1285.0,1285.0,80.0,opening_incomplete,remove,remove
+woman-2-terror-of-the-headless-2024,Woman 2: Terror of the Headless,2024-08-18,699000.0,666.0,666.0,,"opening_incomplete,thin_record",remove,remove
+shaun-of-the-dead2024-re-release-2024,Shaun of the Dead2024 Re-release,2024-08-30,563545.0,133.0,256.0,,event_title,remove,remove
+sight-and-sound-presents-daniel-live-2024,Sight & Sound Presents: Daniel LIVE,2024-08-30,1908046.0,842.0,842.0,,event_distributor,remove,remove
+god-s-not-dead-in-god-we-trust-2024,God's Not Dead: In God We Trust,2024-09-12,1493657.0,1392.0,1392.0,96.0,event_distributor,remove,remove
+jung-kook-i-am-still-2024,Jung Kook: I Am Still,2024-09-20,975748.0,769.0,769.0,93.0,"event_distributor,opening_incomplete,thin_record",remove,remove
+never-let-go-2024,Never Let Go,2024-09-20,3373216.0,2667.0,2667.0,101.0,opening_incomplete,remove,remove
+transformers-one-2024,Transformers One,2024-09-20,18711714.0,3978.0,3978.0,104.0,opening_incomplete,remove,remove
+substance-2024,The Substance,2024-09-21,1041735.0,1949.0,1949.0,141.0,opening_incomplete,remove,remove
+whiplash10th-anniversary-2024,Whiplash10th Anniversary,2024-09-21,175946.0,695.0,695.0,,"event_title,opening_incomplete,thin_record",remove,remove
+howl-s-moving-castle20th-anniversary-studio-ghibli-fest-2024-2024,Howl's Moving Castle20th Anniversary – Studio Ghibli Fest 2024,2024-09-27,2116503.0,1592.0,1592.0,,"event_title,event_distributor",remove,remove
+average-joe-2024,Average Joe,2024-10-11,1129412.0,1713.0,1713.0,110.0,event_distributor,remove,remove
+nightmare-before-christmas2024-re-release-2024,The Nightmare Before Christmas2024 Re-release,2024-10-11,2416400.0,1700.0,1860.0,,event_title,remove,remove
+bocchi-the-rock-re-2024,Bocchi the Rock! Re:,2024-10-12,76784.0,264.0,264.0,,thin_record,remove,remove
+hocus-pocus2024-re-release-2024,Hocus Pocus2024 Re-release,2024-10-18,859130.0,1480.0,1595.0,,event_title,remove,remove
+fall2024-re-release-2024,The Fall2024 Re-release,2024-10-19,53704.0,48.0,53.0,,event_title,remove,remove
+juror-2-2024,Juror #2,2024-11-01,90000.0,1348.0,1348.0,114.0,"opening_incomplete,thin_record",remove,remove
+godzilla-minus-one-2024,Godzilla Minus One,2024-11-01,477207.0,1365.0,1365.0,125.0,manual,keep,remove
+absolution-2024,Absolution,2024-11-02,914099.0,1500.0,1500.0,112.0,opening_incomplete,remove,remove
+fighting-spirit-a-combat-chaplain-s-journey-2024,Fighting Spirit: A Combat Chaplain's Journey,2024-11-11,11518.0,141.0,141.0,75.0,opening_incomplete,remove,remove
+for-king-country-a-drummer-boy-christmas-live-2024,For King + Country: A Drummer Boy Christmas - Live,2024-12-05,2263209.0,1540.0,1540.0,90.0,event_distributor,remove,remove
+interstellar2024-re-release-2024,Interstellar2024 Re-release,2024-12-06,4591849.0,165.0,321.0,,event_title,remove,remove
+laufey-s-a-night-at-the-symphony-hollywood-bowl-2024,Laufey's A Night at the Symphony: Hollywood Bowl,2024-12-06,844976.0,413.0,413.0,93.0,event_distributor,remove,remove
+white-christmas2024-re-release-70th-anniversary-2024,White Christmas2024 Re-release (70th Anniversary),2024-12-15,1122087.0,1086.0,1086.0,,"event_title,event_distributor,opening_incomplete",remove,remove
+seven2024-re-release-2025,Seven2024 Re-release,2025-01-03,399000.0,200.0,200.0,,event_title,remove,remove

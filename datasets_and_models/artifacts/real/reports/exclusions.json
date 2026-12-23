@@ -1,0 +1,87 @@
+{
+  "exclusions": [
+    {
+      "step": "rolled up from box office file",
+      "films_after": 7318,
+      "data_ends": "2025-01-03"
+    },
+    {
+      "step": "peak theaters < 25 (festival / qualifying runs)",
+      "removed": 1477,
+      "films_after": 5841
+    },
+    {
+      "step": "missing opening gross or theaters",
+      "removed": 412,
+      "films_after": 5429
+    },
+    {
+      "step": "anomaly screen (see anomaly_review.csv)",
+      "removed": 429,
+      "films_after": 5000,
+      "flag_counts": {
+        "event_title": 233,
+        "event_distributor": 192,
+        "runtime": 10,
+        "opening_incomplete": 230,
+        "thin_record": 157,
+        "gross_per_theater": 9,
+        "nonpositive_gross": 0,
+        "isolation_forest": 55
+      }
+    },
+    {
+      "step": "study window 2018-2024 (earlier films kept only as history for star power and franchise)",
+      "films_in_study": 1446
+    }
+  ],
+  "source_coverage": {
+    "tmdb": {
+      "study_films": 0.972,
+      "by_split": {
+        "train": 0.959,
+        "val": 0.975,
+        "test": 0.982
+      },
+      "used": true
+    },
+    "wikipedia": {
+      "study_films": 0.882,
+      "by_split": {
+        "train": 0.866,
+        "val": 0.887,
+        "test": 0.892
+      },
+      "used": true
+    },
+    "trends": {
+      "study_films": 0.994,
+      "by_split": {
+        "train": 0.991,
+        "val": 0.995,
+        "test": 0.996
+      },
+      "used": true
+    },
+    "youtube": {
+      "study_films": 0.972,
+      "by_split": {
+        "train": 0.968,
+        "val": 0.97,
+        "test": 0.978
+      },
+      "used": true
+    },
+    "reddit": null,
+    "omdb": {
+      "study_films": 0.927,
+      "by_split": {
+        "train": 0.929,
+        "val": 0.911,
+        "test": 0.942
+      },
+      "used": true
+    }
+  },
+  "synthetic": false
+}

@@ -1,0 +1,49 @@
+{
+  "note": "Charts and statistics use 2018-2023 only; 2024 films are counted but not analysed.",
+  "films_total": 1446,
+  "films_analysed": 1225,
+  "films_by_split": {
+    "train": 1023,
+    "test": 221,
+    "val": 202
+  },
+  "tier_share": {
+    "limited": 0.421,
+    "wide": 0.336,
+    "standard": 0.243
+  },
+  "opening_gross_quantiles": {
+    "0.1": 24927.0,
+    "0.25": 96593.0,
+    "0.5": 1058019.0,
+    "0.75": 10202108.0,
+    "0.9": 29917961.0,
+    "0.99": 146075814.0
+  },
+  "skewness_opening_gross": 5.318234458373204,
+  "skewness_log_opening": -0.08398244487384304,
+  "feature_coverage": {
+    "Budget": 0.605,
+    "Runtime": 0.97,
+    "Cast and director (star power)": 0.97,
+    "Previous franchise film": 0.111,
+    "Google Trends": 1.0,
+    "YouTube trailer": 0.976,
+    "Reddit": 0.0,
+    "Wikipedia": 0.878,
+    "Critic scores": 0.854
+  },
+  "spearman_with_log_opening": {
+    "log_wiki_views_28d": 0.797,
+    "log_budget": 0.659,
+    "log_yt_views": 0.589,
+    "trends_peak": 0.56,
+    "star_power": 0.514,
+    "wiki_growth": 0.346,
+    "is_franchise": 0.345,
+    "runtime": 0.242,
+    "days_to_holiday": -0.043,
+    "n_openings_same_weekend": -0.071
+  },
+  "films_changing_tier_after_opening": 87
+}

@@ -1,0 +1,88 @@
+{
+  "dataset": "real",
+  "synthetic": false,
+  "trained_at": "2026-11-21T07:04:06+00:00",
+  "n_train": 1023,
+  "n_val": 202,
+  "n_test": 221,
+  "optuna_trials": 30,
+  "python": "3.11.16",
+  "stage1": {
+    "best_model": "lightgbm",
+    "params": {
+      "n_estimators": 835,
+      "learning_rate": 0.012784665506276285,
+      "num_leaves": 46,
+      "min_child_samples": 19,
+      "subsample": 0.6322728974068401,
+      "colsample_bytree": 0.9863426889807201,
+      "reg_lambda": 3.0435398733746384
+    },
+    "test": {
+      "n": 221.0,
+      "MAPE_%": 96.96669888812107,
+      "MdAPE_%": 57.43852638034911,
+      "RMSE_$M": 12.650282778053086,
+      "R2_$": 0.7702338571212008,
+      "RMSE_log": 1.1607953122976533,
+      "MAE_log": 0.8970641150181459,
+      "R2_log": 0.7627625232985578,
+      "within_2x_%": 49.321266968325794
+    },
+    "baseline_test": {
+      "n": 221.0,
+      "MAPE_%": 472.6900019014729,
+      "MdAPE_%": 85.73067843985758,
+      "RMSE_$M": 22.396076859195826,
+      "R2_$": 0.2798392216503264,
+      "RMSE_log": 2.0591761224908307,
+      "MAE_log": 1.5908383744981776,
+      "R2_log": 0.25344984103740775,
+      "within_2x_%": 32.57918552036199
+    },
+    "interval": {
+      "method": "CQR (LightGBM quantiles, conformalised on 2023)",
+      "nominal_%": 80.0,
+      "coverage_%": 82.35294117647058,
+      "median_width_ratio": 20.17480246628668,
+      "qhat_log": 0.6009318941617128
+    }
+  },
+  "stage2": {
+    "best_model": "logistic",
+    "params": {
+      "C": 0.08788486867761355
+    },
+    "test": {
+      "n": 221,
+      "accuracy": 0.7104072398190046,
+      "macro_F1": 0.7099821817115188,
+      "F1_limited": 0.7397260273972602,
+      "F1_standard": 0.5714285714285714,
+      "F1_wide": 0.8187919463087249,
+      "one_away_accuracy": 0.995475113122172,
+      "log_loss": 0.598635234668445,
+      "brier": 0.36155668624353,
+      "ECE": 0.09520195921205638,
+      "confusion_matrix": [
+        [
+          54,
+          11,
+          1
+        ],
+        [
+          26,
+          42,
+          15
+        ],
+        [
+          0,
+          11,
+          61
+        ]
+      ],
+      "calibration": "none (raw probabilities were better calibrated)"
+    },
+    "test_uncalibrated_ECE": 0.09520195921205638
+  }
+}

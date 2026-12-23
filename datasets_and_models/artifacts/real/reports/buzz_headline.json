@@ -1,0 +1,38 @@
+{
+  "ridge": {
+    "delta_RMSE_log": -0.20811403618073587,
+    "delta_RMSE_log_95CI": [
+      -0.2995223489722181,
+      -0.11301938358080614
+    ],
+    "delta_MAE_log": -0.20064483502658637,
+    "delta_MAE_log_95CI": [
+      -0.2776163627494947,
+      -0.12287648889760347
+    ],
+    "p_signals_not_better": 0.0
+  },
+  "lightgbm": {
+    "delta_RMSE_log": -0.2830325305310535,
+    "delta_RMSE_log_95CI": [
+      -0.4276176064667364,
+      -0.143963247564061
+    ],
+    "delta_MAE_log": -0.254721996591072,
+    "delta_MAE_log_95CI": [
+      -0.36512811957276325,
+      -0.14510887561491148
+    ],
+    "p_signals_not_better": 0.0
+  },
+  "_families": {
+    "collected": [
+      "trends",
+      "youtube",
+      "wikipedia"
+    ],
+    "not_collected": [
+      "reddit"
+    ]
+  }
+}

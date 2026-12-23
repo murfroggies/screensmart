@@ -47,6 +47,11 @@ are left out. Wikipedia views include renamed and redirected article titles. Eve
 every manual decision with its reason are in [docs/data_review.md](docs/data_review.md). Column definitions are
 in [docs/data_dictionary.md](docs/data_dictionary.md).
 
+**Datasets and final models.** The collected data, the cleaned model table, the manual review decisions, the frozen
+models from the final run (21 November 2026) and every result file behind the report are in
+[datasets_and_models/](datasets_and_models/). Its [README_DATA.md](datasets_and_models/README_DATA.md) explains each
+folder and how to put them where the code expects them.
+
 ## Results on 2024 films
 
 | | ScreenSmart | Lookup baseline |

@@ -1,0 +1,14 @@
+{
+  "model": "logistic",
+  "used_by_pipeline": "none (raw probabilities were better calibrated)",
+  "without_platt": {
+    "accuracy": 0.7104072398190046,
+    "macro_F1": 0.7099821817115188,
+    "ECE": 0.09520195921205638
+  },
+  "with_platt": {
+    "accuracy": 0.7285067873303167,
+    "macro_F1": 0.7179364898414146,
+    "ECE": 0.0679803790676556
+  }
+}

@@ -1,0 +1,4 @@
+method,coverage_%,nominal_%,median_width_ratio,mean_interval_score_log
+quantile regression (raw),54.29864253393665,80.0,6.065218904200785,4.802668985155391
+CQR (conformalised quantiles),82.35294117647058,80.0,20.17480246628668,4.075377688818274
+split conformal around lightgbm,83.2579185520362,80.0,23.051625207981147,4.280405180365538
