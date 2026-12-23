@@ -16,6 +16,11 @@ It is advisory: the booking decision stays with the programmer. It is the final 
 Behind the forecast, the app also shows how accurate the models were on 2024 films, what public buzz adds, whether
 going wide *causes* bigger openings, and whether smaller distributors are treated fairly.
 
+<p align="center">
+  <img src="docs/ui/after4/01_dune_card.png" alt="ScreenSmart's screen plan for Dune: Part Two: plan a wide release, likely opening $5.9M to $210M, best guess $70M, 97% chance wide is right" width="620">
+  <br><em>The screen plan for Dune: Part Two (2024), forecast the day before release. It really opened with $82.6M and peaked at 4,074 theaters.</em>
+</p>
+
 ## How it works
 
 - **Stage One** forecasts opening-weekend gross with an 80% range (LightGBM, with conformalised quantile ranges).
@@ -24,6 +29,18 @@ going wide *causes* bigger openings, and whether smaller distributors are treate
   facts), 1 to 4 weeks before (facts plus buzz from weeks 8 to 5), and the day before (all buzz). The release date
   picks the point.
 - Models are chosen on 2023 films only. 2024 is the held-out test year.
+
+```mermaid
+flowchart LR
+    A["Public data<br/>Box Office Mojo, TMDb, OMDb,<br/>Wikipedia, Google Trends, YouTube"] --> B["Cleaning and review<br/>1,446 US films, 2018 to 2024"]
+    B --> C["Features known<br/>before the forecast date"]
+    C --> D["Stage One<br/>LightGBM + CQR<br/>opening weekend, 80% range"]
+    D --> E["Stage Two<br/>logistic regression<br/>limited / standard / wide"]
+    C --> E
+    E --> F["Streamlit dashboard<br/>screen plan, weekend slate,<br/>accuracy pages"]
+    C --> G["Causal analysis<br/>AIPW + causal forest<br/>effect of opening wide"]
+    G --> F
+```
 
 ## Data
 
@@ -68,6 +85,36 @@ is estimated to raise a comparable film's total gross by 154% (doubly robust est
 the causal forest gives +136%). Full tables,
 including the comparison with the first run of 2 November, are in [docs/final_results.md](docs/final_results.md).
 
+<table>
+  <tr>
+    <td width="50%"><img src="datasets_and_models/artifacts/real/reports/figures/pred_vs_actual.png" alt="Forecast against actual opening weekend for the 221 test films, on log scales, with 80% ranges"></td>
+    <td width="50%"><img src="datasets_and_models/artifacts/real/reports/figures/interval_calibration.png" alt="Stated against actual coverage of the forecast ranges"></td>
+  </tr>
+  <tr>
+    <td><em>Forecast against real opening for the 221 test films, with each film's 80% range.</em></td>
+    <td><em>The ranges keep their promise: CQR covers close to the stated level, raw quantile regression does not.</em></td>
+  </tr>
+</table>
+
+**What public buzz adds.** Each signal helps on its own, and all three together help most.
+
+<img src="datasets_and_models/artifacts/real/reports/figures/buzz_experiment.png" alt="Test error and range width for each feature set" width="900">
+
+**What drives the forecast.** Wikipedia views in the last week before release matter most, then Google search
+interest and budget.
+
+<img src="datasets_and_models/artifacts/real/reports/figures/stage1_importance.png" alt="Mean SHAP contribution of the top features to the log opening" width="700">
+
+**Does opening wide cause bigger grosses?** The naive gap (+948%) mixes the effect of going wide with how strong
+the films already were. Every adjusted method gives a much smaller effect.
+
+<img src="datasets_and_models/artifacts/real/reports/figures/causal_estimates.png" alt="Effect of a wide release on total gross by method: naive difference against adjusted estimates" width="760">
+
+**Fairness.** Forecasts are less accurate and lower than they should be for independent films and mini-majors
+than for the major studios.
+
+<img src="datasets_and_models/artifacts/real/reports/figures/fairness.png" alt="Median error, bias and tier accuracy by distributor type" width="900">
+
 ## Using the app
 
 1. Open the app at <https://screensmart-jeanette.streamlit.app>.
@@ -80,6 +127,11 @@ including the comparison with the first run of 2 November, are in [docs/final_re
 4. Read the **Please check** list: the distributor is always a guess, and the same-weekend competition is counted
    as typical until you type the number of films opening that weekend. Every box stays editable.
 5. If Google blocked the Trends lookup, use **Open Google Trends** in the Buzz tab and upload the CSV it downloads.
+
+<p align="center">
+  <img src="docs/ui/after3/03_weekend_slate_1280.png" alt="The weekend slate comparing the forecast ranges of films opening on the same weekend" width="760">
+  <br><em>The weekend slate puts the films you are weighing side by side, so the one with the strongest case for more screens stands out.</em>
+</p>
 
 A worked example with a film the models had never seen is in
 [docs/case_sunrise_on_the_reaping.md](docs/case_sunrise_on_the_reaping.md).
